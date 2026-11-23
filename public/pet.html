@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>🐾 小比熊小窝 · 专属互动</title>
+  <link rel="stylesheet" href="/css/pet.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐶</text></svg>">
+</head>
+<body class="theme-day">
+  <!-- 全屏清透水彩背景与昼夜氛围叠加层 -->
+  <div class="bg-canvas-layer"></div>
+  <div class="bg-overlay-layer" id="ambientOverlay"></div>
+
+  <div class="pet-app-container">
+    <!-- 顶部状态导航栏 -->
+    <header class="pet-header">
+      <div class="header-left">
+        <a href="/" class="pill-btn" id="homeNavBtn" title="返回大厅">
+          <span>🏠 首页</span>
+        </a>
+        <button class="pill-btn name-pill-btn" id="renameBtn" title="点击修改小比熊名字">
+          <span>🐾</span>
+          <span id="petNameDisplay">小团子</span>
+          <span class="edit-icon">✎</span>
+        </button>
+      </div>
+
+      <div class="header-right">
+        <div class="pill-btn coins-pill" id="coinsPill" title="共同宠物金库（玩你画我猜/五子棋可赚取）">
+          <span>🦴</span>
+          <span id="coinsCount">100</span>
+        </div>
+        <button class="pill-btn" id="roomCopyBtn" title="点击复制共享小窝链接">
+          <span>🗝️</span>
+          <span id="roomNameDisplay">分享</span>
+        </button>
+        <button class="pill-btn" id="soundToggleBtn" title="切换治愈音效">
+          <span>🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 左侧主舞台区域（手机全宽 / PAD 横屏占左侧主区） -->
+    <main class="stage-column">
+      <!-- 成长等级与 4 项健康胶囊 -->
+      <section class="stats-card">
+        <div class="level-row">
+          <div class="level-badge" id="levelBadge">Lv.1 · 奶团期</div>
+          <div class="exp-bar-wrap" title="共同照顾或玩游戏可积累亲密度">
+            <div class="exp-bar-fill" id="expBarFill" style="width: 0%;"></div>
+          </div>
+          <span class="exp-text" id="expText">0/50 XP</span>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-item" id="statHungerBox">
+            <div class="stat-head"><span>🍖 饱食</span><span id="hungerVal">80%</span></div>
+            <div class="stat-track"><div class="stat-fill fill-hunger" id="hungerBar" style="width: 80%;"></div></div>
+          </div>
+          <div class="stat-item" id="statHappyBox">
+            <div class="stat-head"><span>💖 心情</span><span id="happyVal">85%</span></div>
+            <div class="stat-track"><div class="stat-fill fill-happy" id="happyBar" style="width: 85%;"></div></div>
+          </div>
+          <div class="stat-item" id="statCleanBox">
+            <div class="stat-head"><span>🫧 清洁</span><span id="cleanVal">90%</span></div>
+            <div class="stat-track"><div class="stat-fill fill-clean" id="cleanBar" style="width: 90%;"></div></div>
+          </div>
+          <div class="stat-item" id="statEnergyBox">
+            <div class="stat-head"><span>⚡ 活力</span><span id="energyVal">90%</span></div>
+            <div class="stat-track"><div class="stat-fill fill-energy" id="energyBar" style="width: 90%;"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 清透水彩小窝主舞台 -->
+      <section class="pet-stage-card" id="petStageCard">
+        <!-- 顶部陪伴与昼夜信息条 -->
+        <div class="stage-top-bar">
+          <div class="presence-pill" id="presencePill">
+            <span class="presence-dot" id="presenceDot"></span>
+            <span id="presenceText">正在陪伴中</span>
+          </div>
+          <div class="daytime-pill" id="daytimePill">☀️ 暖阳窗边</div>
+        </div>
+
+        <!-- 浮动对话气泡 -->
+        <div class="speech-bubble" id="speechBubble">今天也要开心呀，摸摸我的小脑袋吧~ 🐾</div>
+
+        <!-- 粒子特效与水彩装饰层 -->
+        <div class="particles-layer" id="particlesLayer"></div>
+
+        <!-- 清透水彩窗边环境 + 小窝软垫 + 可点击互动小比熊 SVG -->
+        <div class="bichon-stage-wrap" id="bichonClickable" title="点击摸摸小比熊">
+          <svg class="bichon-svg" id="bichonSvg" viewBox="0 0 360 310" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <!-- 奶油白绒毛水彩渐变 -->
+              <radialGradient id="furBodyGrad" cx="45%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#FFFFFF" />
+                <stop offset="72%" stop-color="#FFFBF5" />
+                <stop offset="100%" stop-color="#F5EAD8" />
+              </radialGradient>
+              <radialGradient id="furHeadGrad" cx="42%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#FFFFFF" />
+                <stop offset="75%" stop-color="#FFFCF7" />
+                <stop offset="100%" stop-color="#F3E5D0" />
+              </radialGradient>
+              <radialGradient id="cheekBlush" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#FF9EAA" stop-opacity="0.6" />
+                <stop offset="100%" stop-color="#FF9EAA" stop-opacity="0" />
+              </radialGradient>
+              <linearGradient id="harnessGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FF8C42" />
+                <stop offset="100%" stop-color="#F06418" />
+              </linearGradient>
+              <linearGradient id="creamBedGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#FFFDF9" />
+                <stop offset="100%" stop-color="#EBD9C1" />
+              </linearGradient>
+              <linearGradient id="sakuraBedGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#FFF0F4" />
+                <stop offset="100%" stop-color="#F9C5D5" />
+              </linearGradient>
+              <linearGradient id="starBedGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#EEF4FF" />
+                <stop offset="100%" stop-color="#C7D7FE" />
+              </linearGradient>
+              <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+                <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#9C7A54" flood-opacity="0.16" />
+              </filter>
+            </defs>
+
+            <!-- 窗边水彩盆栽与暖光装饰（极简氛围，零文字） -->
+            <g class="ambient-props" opacity="0.82">
+              <ellipse cx="180" cy="256" rx="135" ry="28" fill="#E8D8C3" opacity="0.45" />
+              <!-- 右侧水彩小盆栽 -->
+              <g transform="translate(278, 175)">
+                <path d="M12,48 L38,48 L34,74 L16,74 Z" fill="#D9A78B" opacity="0.85" />
+                <ellipse cx="25" cy="48" rx="14" ry="4" fill="#C48F73" />
+                <path d="M25,48 Q12,30 14,16 Q24,25 25,48" fill="#8FB996" opacity="0.85" />
+                <path d="M25,48 Q38,28 40,14 Q28,22 25,48" fill="#A3C9A8" opacity="0.9" />
+                <path d="M25,48 Q25,22 26,8 Q31,26 25,48" fill="#74A57F" opacity="0.8" />
+              </g>
+              <!-- 左侧瓷质小食盆 -->
+              <g transform="translate(46, 224)">
+                <ellipse cx="22" cy="24" rx="20" ry="6" fill="#D7C3AE" opacity="0.4" />
+                <path d="M4,12 L40,12 L36,24 Q22,29 8,24 Z" fill="#FFFDF9" stroke="#E2CFC0" stroke-width="1.5" />
+                <ellipse cx="22" cy="12" rx="18" ry="5" fill="#FDE2E4" />
+                <circle cx="17" cy="11" r="2.2" fill="#C88B59" />
+                <circle cx="23" cy="12" r="2.3" fill="#B97B48" />
+                <circle cx="27" cy="10.5" r="2" fill="#C88B59" />
+              </g>
+            </g>
+
+            <!-- ========== 1. 小窝软垫图层（3选1实时切换） ========== -->
+            <g id="bedLayer" filter="url(#softShadow)">
+              <!-- 默认：奶油亚麻圆垫 -->
+              <g id="bed_cream_round">
+                <ellipse cx="180" cy="242" rx="108" ry="34" fill="url(#creamBedGrad)" stroke="#DEC8AE" stroke-width="2" />
+                <ellipse cx="180" cy="238" rx="84" ry="22" fill="#FFFDF9" opacity="0.85" />
+              </g>
+              <!-- 樱花花瓣窝 -->
+              <g id="bed_sakura_cushion" style="display:none;">
+                <circle cx="115" cy="236" r="26" fill="#FBB6CE" />
+                <circle cx="145" cy="222" r="28" fill="#F9A8D4" />
+                <circle cx="215" cy="222" r="28" fill="#F9A8D4" />
+                <circle cx="245" cy="236" r="26" fill="#FBB6CE" />
+                <ellipse cx="180" cy="242" rx="106" ry="34" fill="url(#sakuraBedGrad)" stroke="#F472B6" stroke-width="1.5" />
+                <ellipse cx="180" cy="239" rx="82" ry="22" fill="#FFF5F7" opacity="0.9" />
+              </g>
+              <!-- 星光云朵毯 -->
+              <g id="bed_star_rug" style="display:none;">
+                <circle cx="102" cy="240" r="24" fill="#DBEAFE" />
+                <circle cx="135" cy="252" r="25" fill="#E0E7FF" />
+                <circle cx="225" cy="252" r="25" fill="#E0E7FF" />
+                <circle cx="258" cy="240" r="24" fill="#DBEAFE" />
+                <ellipse cx="180" cy="242" rx="105" ry="33" fill="url(#starBedGrad)" stroke="#93C5FD" stroke-width="1.8" />
+                <path d="M98,240 L101,246 L107,246 L102,250 L104,256 L98,252 L92,256 L94,250 L89,246 L95,246 Z" fill="#FBBF24" opacity="0.85" />
+                <path d="M262,238 L264,243 L269,243 L265,246 L266,251 L262,248 L258,251 L259,246 L255,243 L260,243 Z" fill="#FBBF24" opacity="0.85" />
+              </g>
+            </g>
+
+            <!-- ========== 2. 小比熊主角本体（带呼吸/摇尾/眨眼/睡姿动画） ========== -->
+            <g class="bichon-character" id="bichonCharacter" filter="url(#softShadow)">
+              <!-- 小尾巴（左后侧摇摆） -->
+              <g class="bichon-tail">
+                <circle cx="122" cy="202" r="17" fill="#FFFDF9" stroke="#EADBC8" stroke-width="1.5" />
+                <circle cx="117" cy="196" r="12" fill="#FFFFFF" />
+              </g>
+
+              <!-- 身体蓬松毛球轮廓 -->
+              <g class="bichon-body-group">
+                <ellipse cx="180" cy="198" rx="52" ry="44" fill="url(#furBodyGrad)" stroke="#E9DAC7" stroke-width="1.8" />
+                <!-- 两侧小脚爪 -->
+                <ellipse cx="144" cy="233" rx="14" ry="9" fill="#FFFDF9" stroke="#E5D3BD" stroke-width="1.4" />
+                <ellipse cx="216" cy="233" rx="14" ry="9" fill="#FFFDF9" stroke="#E5D3BD" stroke-width="1.4" />
+
+                <!-- 胸前背带图层（在身体之上、头部之下） -->
+                <g id="acc_orange_harness">
+                  <path d="M135,178 Q180,196 225,178 L220,194 Q180,210 140,194 Z" fill="url(#harnessGrad)" />
+                  <path d="M156,192 L152,226 Q180,234 208,226 L204,192" fill="none" stroke="#F06418" stroke-width="7" stroke-linecap="round" />
+                  <rect x="174" y="186" width="12" height="9" rx="2.5" fill="#2D3748" />
+                  <circle cx="180" cy="190.5" r="2" fill="#FFD166" />
+                </g>
+
+                <!-- 暖绒格子围巾 -->
+                <g id="acc_plaid_scarf" style="display:none;">
+                  <path d="M136,162 Q180,182 224,162 Q228,176 218,184 Q180,200 142,184 Q132,176 136,162 Z" fill="#E65C7B" stroke="#C94162" stroke-width="1.5" />
+                  <path d="M152,170 L166,184 M172,172 L188,186 M192,172 L206,184" stroke="#FFF1F2" stroke-width="2" opacity="0.65" />
+                  <path d="M196,178 L210,214 L194,218 L184,184 Z" fill="#D94868" stroke="#B83252" stroke-width="1.2" />
+                </g>
+
+                <!-- 毛绒前爪 -->
+                <ellipse cx="158" cy="224" rx="13" ry="15" fill="#FFFFFF" stroke="#E5D3BD" stroke-width="1.5" />
+                <ellipse cx="202" cy="224" rx="13" ry="15" fill="#FFFFFF" stroke="#E5D3BD" stroke-width="1.5" />
+                <!-- 脏兮兮水彩小灰点（清洁低时显现） -->
+                <g id="dirtSpots" style="display:none;" opacity="0.55">
+                  <circle cx="156" cy="212" r="5" fill="#A69888" />
+                  <circle cx="206" cy="204" r="4" fill="#9C8E7E" />
+                  <circle cx="182" cy="222" r="3.5" fill="#A69888" />
+                </g>
+              </g>
+
+              <!-- 头部蓬松棉花糖云朵轮廓 -->
+              <g class="bichon-head-group">
+                <!-- 左耳朵与右耳朵（绒毛质感） -->
+                <ellipse cx="122" cy="126" rx="22" ry="30" transform="rotate(-12 122 126)" fill="#FAF2E6" stroke="#E6D5C0" stroke-width="1.6" />
+                <ellipse cx="238" cy="126" rx="22" ry="30" transform="rotate(12 238 126)" fill="#FAF2E6" stroke="#E6D5C0" stroke-width="1.6" />
+
+                <!-- 主圆蓬蓬脸部云团 -->
+                <path d="M180,62
+                         C204,62 222,71 232,87
+                         C244,96 248,113 244,129
+                         C246,147 233,164 214,170
+                         C202,177 190,178 180,178
+                         C170,178 158,177 146,170
+                         C127,164 114,147 116,129
+                         C112,113 116,96 128,87
+                         C138,71 156,62 180,62 Z"
+                      fill="url(#furHeadGrad)" stroke="#E5D5C1" stroke-width="1.8" />
+
+                <!-- 头顶蓬松碎毛曲线 -->
+                <path d="M164,66 Q173,59 180,65 Q188,58 197,66" fill="none" stroke="#E5D5C1" stroke-width="1.4" stroke-linecap="round" />
+
+                <!-- 腮红 -->
+                <ellipse cx="143" cy="134" rx="14" ry="8" fill="url(#cheekBlush)" />
+                <ellipse cx="217" cy="134" rx="14" ry="8" fill="url(#cheekBlush)" />
+
+                <!-- 眼睛（清醒状态） -->
+                <g class="eyes-awake" id="eyesAwake">
+                  <circle cx="155" cy="119" r="7.5" fill="#231F20" />
+                  <circle cx="152.5" cy="116.5" r="2.6" fill="#FFFFFF" />
+                  <circle cx="157.5" cy="121.5" r="1.2" fill="#FFFFFF" opacity="0.7" />
+
+                  <circle cx="205" cy="119" r="7.5" fill="#231F20" />
+                  <circle cx="202.5" cy="116.5" r="2.6" fill="#FFFFFF" />
+                  <circle cx="207.5" cy="121.5" r="1.2" fill="#FFFFFF" opacity="0.7" />
+                </g>
+
+                <!-- 眼睛（打盹闭眼状态） -->
+                <g class="eyes-sleep" id="eyesSleep" style="display:none;">
+                  <path d="M146,121 Q155,127 164,121" fill="none" stroke="#4A3F35" stroke-width="2.6" stroke-linecap="round" />
+                  <path d="M196,121 Q205,127 214,121" fill="none" stroke="#4A3F35" stroke-width="2.6" stroke-linecap="round" />
+                </g>
+
+                <!-- 眼睛（委屈/饿了状态） -->
+                <g class="eyes-sad" id="eyesSad" style="display:none;">
+                  <circle cx="155" cy="121" r="7" fill="#231F20" />
+                  <circle cx="153" cy="118" r="2.8" fill="#FFFFFF" />
+                  <path d="M145,112 L162,109" stroke="#7A6B5D" stroke-width="2" stroke-linecap="round" />
+
+                  <circle cx="205" cy="121" r="7" fill="#231F20" />
+                  <circle cx="203" cy="118" r="2.8" fill="#FFFFFF" />
+                  <path d="M215,112 L198,109" stroke="#7A6B5D" stroke-width="2" stroke-linecap="round" />
+                </g>
+
+                <!-- 小黑鼻头 -->
+                <ellipse cx="180" cy="131" rx="7.5" ry="5.5" fill="#231F20" />
+                <ellipse cx="177.5" cy="129.5" rx="2.3" ry="1.3" fill="#FFFFFF" opacity="0.55" />
+
+                <!-- 嘴巴与粉色小舌头（照片同款微笑吐舌） -->
+                <g id="mouthHappy">
+                  <path d="M170,138 Q175,144 180,137 Q185,144 190,138" fill="none" stroke="#4A3F35" stroke-width="2.2" stroke-linecap="round" />
+                  <path d="M174,141 Q180,156 186,141 Z" fill="#FF8FA3" stroke="#E06D82" stroke-width="1" />
+                  <line x1="180" y1="141" x2="180" y2="147" stroke="#E06D82" stroke-width="1" opacity="0.6" />
+                </g>
+                <g id="mouthSleep" style="display:none;">
+                  <circle cx="180" cy="142" r="3.2" fill="#FF8FA3" opacity="0.7" />
+                </g>
+
+                <!-- ========== 3. 头部可换装饰品图层 ========== -->
+                <!-- 草莓发夹 -->
+                <g id="acc_strawberry_clip" style="display:none;" transform="translate(132, 72) rotate(-18)">
+                  <path d="M0,10 Q10,-2 20,10 Q15,24 10,25 Q5,24 0,10 Z" fill="#FF4D6D" stroke="#C9184A" stroke-width="1.2" />
+                  <path d="M3,8 Q10,2 17,8 L10,12 Z" fill="#52B788" />
+                  <circle cx="8" cy="14" r="1" fill="#FFE5EC" />
+                  <circle cx="13" cy="14" r="1" fill="#FFE5EC" />
+                  <circle cx="10.5" cy="19" r="1" fill="#FFE5EC" />
+                </g>
+
+                <!-- 春日小花环 -->
+                <g id="acc_flower_wreath" style="display:none;">
+                  <path d="M142,74 Q180,62 218,74" fill="none" stroke="#74C69D" stroke-width="3" stroke-linecap="round" />
+                  <g transform="translate(152, 68)">
+                    <circle cx="0" cy="-5" r="4.5" fill="#FFF" stroke="#FBCFE8" stroke-width="1" />
+                    <circle cx="5" cy="0" r="4.5" fill="#FFF" stroke="#FBCFE8" stroke-width="1" />
+                    <circle cx="-5" cy="0" r="4.5" fill="#FFF" stroke="#FBCFE8" stroke-width="1" />
+                    <circle cx="0" cy="5" r="4.5" fill="#FFF" stroke="#FBCFE8" stroke-width="1" />
+                    <circle cx="0" cy="0" r="3" fill="#FBBF24" />
+                  </g>
+                  <g transform="translate(180, 62)">
+                    <circle cx="0" cy="-5" r="5" fill="#FFE4E6" stroke="#FDA4AF" stroke-width="1" />
+                    <circle cx="5" cy="0" r="5" fill="#FFE4E6" stroke="#FDA4AF" stroke-width="1" />
+                    <circle cx="-5" cy="0" r="5" fill="#FFE4E6" stroke="#FDA4AF" stroke-width="1" />
+                    <circle cx="0" cy="5" r="5" fill="#FFE4E6" stroke="#FDA4AF" stroke-width="1" />
+                    <circle cx="0" cy="0" r="3.5" fill="#F59E0B" />
+                  </g>
+                  <g transform="translate(208, 68)">
+                    <circle cx="0" cy="-5" r="4.5" fill="#FFF" stroke="#FBCFE8" stroke-width="1" />
+                    <circle cx="5" cy="0" r="4.5" fill="#FFF" stroke="#FBCFE8" stroke-width="1" />
+                    <circle cx="-5" cy="0" r="4.5" fill="#FFF" stroke="#FBCFE8" stroke-width="1" />
+                    <circle cx="0" cy="5" r="4.5" fill="#FFF" stroke="#FBCFE8" stroke-width="1" />
+                    <circle cx="0" cy="0" r="3" fill="#FBBF24" />
+                  </g>
+                </g>
+
+                <!-- 酷酷小墨镜 -->
+                <g id="acc_cool_sunglasses" style="display:none;">
+                  <rect x="137" y="109" width="34" height="20" rx="8" fill="#1F2937" opacity="0.92" stroke="#111827" stroke-width="2" />
+                  <rect x="189" y="109" width="34" height="20" rx="8" fill="#1F2937" opacity="0.92" stroke="#111827" stroke-width="2" />
+                  <line x1="171" y1="116" x2="189" y2="116" stroke="#111827" stroke-width="2.5" />
+                  <line x1="143" y1="114" x2="152" y2="123" stroke="#FFF" stroke-width="2" opacity="0.45" stroke-linecap="round" />
+                  <line x1="195" y1="114" x2="204" y2="123" stroke="#FFF" stroke-width="2" opacity="0.45" stroke-linecap="round" />
+                </g>
+
+                <!-- 小金皇冠 -->
+                <g id="acc_gold_crown" style="display:none;" transform="translate(158, 38)">
+                  <path d="M4,26 L0,6 L14,16 L22,0 L30,16 L44,6 L40,26 Z" fill="#FBBF24" stroke="#D97706" stroke-width="1.6" stroke-linejoin="round" />
+                  <circle cx="22" cy="18" r="3" fill="#FF4D6D" />
+                  <circle cx="11" cy="20" r="2" fill="#60A5FA" />
+                  <circle cx="33" cy="20" r="2" fill="#60A5FA" />
+                </g>
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <!-- 快捷投喂抽屉（点击喂食展开） -->
+        <div class="feed-drawer" id="feedDrawer" style="display: none;">
+          <div class="feed-drawer-title">
+            <span>🍖 选择要喂给它的食物：</span>
+            <button class="close-drawer-btn" id="closeFeedDrawerBtn">✕</button>
+          </div>
+          <div class="feed-options-grid" id="feedOptionsGrid">
+            <!-- JS 动态渲染零食选项 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 5 大互动操作栏 -->
+      <nav class="action-dock">
+        <button class="dock-btn" id="btnFeedToggle">
+          <span class="dock-icon">🍖</span>
+          <span class="dock-label">喂食</span>
+        </button>
+        <button class="dock-btn" id="btnPat">
+          <span class="dock-icon">🤚</span>
+          <span class="dock-label">摸头</span>
+        </button>
+        <button class="dock-btn" id="btnBath">
+          <span class="dock-icon">🫧</span>
+          <span class="dock-label">洗澡</span>
+        </button>
+        <button class="dock-btn" id="btnPlay">
+          <span class="dock-icon">🎾</span>
+          <span class="dock-label">玩耍</span>
+        </button>
+        <button class="dock-btn" id="btnSleep">
+          <span class="dock-icon" id="sleepBtnIcon">🌙</span>
+          <span class="dock-label" id="sleepBtnLabel">哄睡</span>
+        </button>
+      </nav>
+    </main>
+
+    <!-- 右侧面板：照顾日记 + 宠物小商店（PAD 横屏常驻右侧，手机端紧接在下方） -->
+    <aside class="side-panel">
+      <div class="panel-tabs">
+        <button class="tab-btn active" data-tab="logs" id="tabBtnLogs">📖 照顾日记</button>
+        <button class="tab-btn" data-tab="shop" id="tabBtnShop">🛍️ 小窝商店</button>
+      </div>
+
+      <!-- Tab 1：共同照顾日记 & 留纸条 -->
+      <div class="tab-content active" id="tabLogs">
+        <form class="note-form" id="noteForm">
+          <input type="text" id="noteInput" class="note-input" placeholder="给小比熊或对方留一张小纸条~" maxlength="60">
+          <button type="submit" class="note-send-btn">贴纸条 💌</button>
+        </form>
+        <ul class="logs-list" id="logsList">
+          <li class="log-empty">正在翻开照顾日记...</li>
+        </ul>
+      </div>
+
+      <!-- Tab 2：宠物小商店（零食 & 装扮 & 软垫） -->
+      <div class="tab-content" id="tabShop">
+        <div class="shop-sub-tabs">
+          <button class="sub-tab-btn active" data-cat="foods">🍪 买零食</button>
+          <button class="sub-tab-btn" data-cat="accessories">🎀 小饰品</button>
+          <button class="sub-tab-btn" data-cat="beds">🛏️ 换小窝</button>
+        </div>
+        <div class="shop-items-grid" id="shopItemsGrid">
+          <!-- JS 动态渲染商品卡片 -->
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 1. 修改小比熊名字弹窗 -->
+  <div class="modal-overlay" id="renameModal" style="display: none;">
+    <div class="modal-dialog">
+      <div class="modal-icon">🐾</div>
+      <div class="modal-title">给你们的小比熊起个名字</div>
+      <div class="modal-desc">随时都可以修改，修改后会同步显示在你们两人的小窝里~</div>
+      <input type="text" class="modal-input" id="renameInput" placeholder="输入专属萌宠昵称（如：糯米 / 可乐）" maxlength="12">
+      <div class="modal-btn-row">
+        <button class="modal-btn cancel" id="cancelRenameBtn">取消</button>
+        <button class="modal-btn primary" id="confirmRenameBtn">保存名字 ✨</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 首次进入玩家身份选择弹窗（自动复用本地昵称与头像） -->
+  <div class="modal-overlay" id="playerModal" style="display: none;">
+    <div class="modal-dialog">
+      <div class="modal-icon">🏡</div>
+      <div class="modal-title">欢迎来到小比熊小窝</div>
+      <div class="modal-desc">选一个头像并写上你的名字，一起照顾这只小比熊吧~</div>
+      <div class="avatar-grid" id="avatarGrid">
+        <button class="avatar-btn active" data-avatar="🐱">🐱</button>
+        <button class="avatar-btn" data-avatar="🐶">🐶</button>
+        <button class="avatar-btn" data-avatar="🐰">🐰</button>
+        <button class="avatar-btn" data-avatar="🐻">🐻</button>
+        <button class="avatar-btn" data-avatar="🐼">🐼</button>
+        <button class="avatar-btn" data-avatar="🦊">🦊</button>
+      </div>
+      <input type="text" class="modal-input" id="playerNameInput" placeholder="输入你的昵称" maxlength="12">
+      <button class="modal-btn primary" id="confirmPlayerBtn" style="width: 100%;">进入小窝 💕</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/pet.js"></script>
+</body>
+</html>

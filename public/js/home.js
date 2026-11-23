@@ -28,13 +28,15 @@ function initRoomNavigation() {
   const customRoomBtn = document.getElementById('customRoomBtn');
   const quickGomokuBtn = document.getElementById('quickGomokuBtn');
   const customGomokuBtn = document.getElementById('customGomokuBtn');
+  const quickPetBtn = document.getElementById('quickPetBtn');
+  const customPetBtn = document.getElementById('customPetBtn');
 
   const roomModal = document.getElementById('roomModal');
   const roomInput = document.getElementById('roomInput');
   const enterRoomConfirmBtn = document.getElementById('enterRoomConfirmBtn');
   const cancelRoomBtn = document.getElementById('cancelRoomBtn');
 
-  let activeGameTarget = 'game'; // 'game' | 'gomoku'
+  let activeGameTarget = 'game'; // 'game' | 'gomoku' | 'pet'
 
   // 你画我猜
   if (quickEnterBtn) {
@@ -72,6 +74,24 @@ function initRoomNavigation() {
     });
   }
 
+  // 电子宠物 · 小比熊小窝
+  if (quickPetBtn) {
+    quickPetBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.location.href = '/pet.html?room=sweet520';
+    });
+  }
+
+  if (customPetBtn) {
+    customPetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      activeGameTarget = 'pet';
+      roomInput.value = '';
+      roomModal.style.display = 'flex';
+      setTimeout(() => roomInput.focus(), 150);
+    });
+  }
+
   if (roomModal) {
     cancelRoomBtn.addEventListener('click', () => {
       roomModal.style.display = 'none';
@@ -83,7 +103,9 @@ function initRoomNavigation() {
         alert('请输入房间名哦~');
         return;
       }
-      const targetPage = (activeGameTarget === 'gomoku' ? '/gomoku.html' : '/game.html');
+      let targetPage = '/game.html';
+      if (activeGameTarget === 'gomoku') targetPage = '/gomoku.html';
+      if (activeGameTarget === 'pet') targetPage = '/pet.html';
       window.location.href = `${targetPage}?room=${encodeURIComponent(room)}`;
     });
 

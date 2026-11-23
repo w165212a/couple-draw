@@ -3,6 +3,7 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const { Server } = require('socket.io');
+const petStore = require('./petStore');
 
 const app = express();
 const server = http.createServer(app);
@@ -105,7 +106,7 @@ function getCandidateWords(count = 4, excludeWords = []) {
 // 静态文件服务
 app.use(express.static(path.join(__dirname, 'public')));
 
-// 路由兼容：支持 /game 与 /gomoku 直接访问
+// 路由兼容：支持 /game、/gomoku 与 /pet 直接访问
 app.get('/game', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'game.html'));
 });
@@ -113,6 +114,48 @@ app.get('/game', (req, res) => {
 app.get('/gomoku', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'gomoku.html'));
 });
+
+app.get('/pet', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'pet.html'));
+});
+
+// 电子宠物云端数据库连通性检查（兼作保活探测接口）
+app.get('/api/pet/health', async (req, res) => {
+  const status = await petStore.checkHealth();
+  res.status(status.ok ? 200 : 503).json(status);
+});
+
+// ==================== 电子宠物在线追踪与奖励联动 ====================
+const petOnlineUsers = new Map();
+
+function getPetOnlineList(roomId) {
+  const roomMap = petOnlineUsers.get(roomId);
+  if (!roomMap) return [];
+  return Array.from(roomMap.values());
+}
+
+function broadcastPetState(roomId, pet, logs) {
+  io.to(`pet:${roomId}`).emit('pet_state', {
+    pet,
+    logs,
+    onlineUsers: getPetOnlineList(roomId),
+    catalog: petStore.CATALOG
+  });
+}
+
+function syncPetRewardIfOnline(roomId, amount, actorName, actorAvatar, reason) {
+  petStore.rewardCoins(roomId, amount, actorName, actorAvatar, reason).then(res => {
+    if (res && getPetOnlineList(roomId).length > 0) {
+      broadcastPetState(roomId, res.pet, res.logs);
+      io.to(`pet:${roomId}`).emit('pet_event', {
+        ok: true,
+        animation: 'reward',
+        actorName,
+        message: `🏆 ${reason}！小窝进账 +${amount} 🦴`
+      });
+    }
+  }).catch(() => {});
+}
 
 // ==================== 五子棋游戏房间与判定逻辑 ====================
 const gomokuRooms = {};
@@ -597,6 +640,14 @@ io.on('connection', (socket) => {
 
       console.log(`[${userRoom}] 猜中！${userName} 猜中【${room.currentWordObj.word}】，耗时 ${elapsedSeconds}s`);
 
+      syncPetRewardIfOnline(
+        userRoom,
+        15,
+        currentGuesser.name,
+        currentGuesser.avatar,
+        `你画我猜猜中【${room.currentWordObj.word}】`
+      );
+
       io.to(userRoom).emit('round_win', {
         word: room.currentWordObj.word,
         hint1: room.currentWordObj.hint1,
@@ -605,7 +656,8 @@ io.on('connection', (socket) => {
         drawerAvatar: currentDrawer.avatar,
         guesserName: currentGuesser.name,
         guesserAvatar: currentGuesser.avatar,
-        elapsedSeconds
+        elapsedSeconds,
+        petRewardCoins: 15
       });
 
       broadcastRoomInfo(userRoom);
@@ -768,13 +820,22 @@ io.on('connection', (socket) => {
 
       gRoom.players.forEach(p => p.isReady = false);
 
+      syncPetRewardIfOnline(
+        userGomokuRoom,
+        35,
+        gRoom.winnerName,
+        player.avatar,
+        '五子棋对弈五连珠获胜'
+      );
+
       io.to(userGomokuRoom).emit('gomoku_game_over', {
         winner: gRoom.winner,
         winnerName: gRoom.winnerName,
         winningLine: gRoom.winningLine,
         scores: gRoom.scores,
         board: gRoom.board,
-        lastMove: gRoom.lastMove
+        lastMove: gRoom.lastMove,
+        petRewardCoins: 35
       });
       broadcastGomokuState(userGomokuRoom);
       return;
@@ -880,13 +941,22 @@ io.on('connection', (socket) => {
     opponent.score++;
     gRoom.players.forEach(p => p.isReady = false);
 
+    syncPetRewardIfOnline(
+      userGomokuRoom,
+      35,
+      gRoom.winnerName,
+      opponent.avatar,
+      '完成一局五子棋对弈'
+    );
+
     io.to(userGomokuRoom).emit('gomoku_game_over', {
       winner: gRoom.winner,
       winnerName: gRoom.winnerName,
       surrenderedBy: player.name,
       scores: gRoom.scores,
       board: gRoom.board,
-      lastMove: gRoom.lastMove
+      lastMove: gRoom.lastMove,
+      petRewardCoins: 35
     });
     broadcastGomokuState(userGomokuRoom);
   });
@@ -929,9 +999,128 @@ io.on('connection', (socket) => {
     });
   });
 
+  // ==================== 电子宠物（小比熊小窝）Socket 交互 ====================
+  let userPetRoom = null;
+  let userPetName = null;
+  let userPetAvatar = null;
+
+  socket.on('pet_join', async ({ room, name, avatar }) => {
+    try {
+      const nextRoom = (room || 'sweet520').trim() || 'sweet520';
+      const nextName = (name || '神秘主人').trim() || '神秘主人';
+      const nextAvatar = avatar || '🐱';
+
+      // 若之前在同一 socket 换了房间，先从旧宠物房在线列表移除
+      if (userPetRoom && userPetRoom !== nextRoom) {
+        socket.leave(`pet:${userPetRoom}`);
+        const prevMap = petOnlineUsers.get(userPetRoom);
+        if (prevMap) {
+          prevMap.delete(socket.id);
+          io.to(`pet:${userPetRoom}`).emit('pet_online_update', {
+            onlineUsers: getPetOnlineList(userPetRoom)
+          });
+        }
+      }
+
+      userPetRoom = nextRoom;
+      userPetName = nextName;
+      userPetAvatar = nextAvatar;
+
+      socket.join(`pet:${userPetRoom}`);
+
+      if (!petOnlineUsers.has(userPetRoom)) {
+        petOnlineUsers.set(userPetRoom, new Map());
+      }
+      petOnlineUsers.get(userPetRoom).set(socket.id, {
+        socketId: socket.id,
+        name: userPetName,
+        avatar: userPetAvatar
+      });
+
+      const initial = await petStore.getOrCreatePet(userPetRoom);
+      // 自动执行今日首次探望打卡（当天已打过卡则不会重复发奖）
+      const checkinRes = await petStore.performAction(
+        userPetRoom,
+        userPetName,
+        userPetAvatar,
+        'daily_checkin'
+      );
+
+      const finalPet = checkinRes.pet || initial.pet;
+      const finalLogs = checkinRes.logs || initial.logs;
+      broadcastPetState(userPetRoom, finalPet, finalLogs);
+
+      if (checkinRes.feedback && checkinRes.feedback.awardedCoins > 0) {
+        io.to(`pet:${userPetRoom}`).emit('pet_event', {
+          ok: true,
+          animation: 'reward',
+          actorName: userPetName,
+          message: checkinRes.feedback.message
+        });
+      }
+    } catch (err) {
+      console.error('进入宠物小窝失败:', err);
+      socket.emit('pet_event', {
+        ok: false,
+        message: '小窝加载遇到一点网络波动，请稍后刷新试试~'
+      });
+    }
+  });
+
+  socket.on('pet_action', async ({ action, payload }) => {
+    if (!userPetRoom || !action) return;
+    try {
+      const result = await petStore.performAction(
+        userPetRoom,
+        userPetName,
+        userPetAvatar,
+        action,
+        payload || {}
+      );
+
+      if (!result.feedback.ok) {
+        socket.emit('pet_event', {
+          ok: false,
+          animation: result.feedback.animation || null,
+          actorName: userPetName,
+          message: result.feedback.message
+        });
+        return;
+      }
+
+      broadcastPetState(userPetRoom, result.pet, result.logs);
+
+      if (result.feedback.cooledDown) {
+        // 摸头冷却内同步动画，只给操作者轻微文案反馈
+        io.to(`pet:${userPetRoom}`).emit('pet_event', {
+          ok: true,
+          cooledDown: true,
+          animation: result.feedback.animation,
+          actorName: userPetName,
+          message: result.feedback.message
+        });
+      } else {
+        io.to(`pet:${userPetRoom}`).emit('pet_event', {
+          ok: true,
+          animation: result.feedback.animation,
+          leveledUp: result.feedback.leveledUp,
+          newLevel: result.feedback.newLevel,
+          actorName: userPetName,
+          message: result.feedback.message
+        });
+      }
+    } catch (err) {
+      console.error('宠物互动执行异常:', err);
+      socket.emit('pet_event', {
+        ok: false,
+        message: '操作同步失败，请稍后重试~'
+      });
+    }
+  });
+
   // 断开连接
   socket.on('disconnect', () => {
-    console.log(`玩家离开: ${userName || userGomokuName || socket.id}`);
+    console.log(`玩家离开: ${userName || userGomokuName || userPetName || socket.id}`);
     if (userRoom && rooms[userRoom]) {
       const room = rooms[userRoom];
       room.players = room.players.filter(p => p.socketId !== socket.id);
@@ -955,6 +1144,18 @@ io.on('connection', (socket) => {
       broadcastGomokuState(userGomokuRoom);
       if (gRoom.players.length === 0) {
         delete gomokuRooms[userGomokuRoom];
+      }
+    }
+
+    if (userPetRoom && petOnlineUsers.has(userPetRoom)) {
+      const roomMap = petOnlineUsers.get(userPetRoom);
+      roomMap.delete(socket.id);
+      if (roomMap.size === 0) {
+        petOnlineUsers.delete(userPetRoom);
+      } else {
+        io.to(`pet:${userPetRoom}`).emit('pet_online_update', {
+          onlineUsers: getPetOnlineList(userPetRoom)
+        });
       }
     }
   });

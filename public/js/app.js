@@ -852,6 +852,9 @@ socket.on('sync_canvas', (history) => {
 socket.on('round_win', (data) => {
   pauseBtn.style.display = 'none';
   addChatMessage('系统', `🎉 猜中啦！答案是【${data.word}】，耗时 ${data.elapsedSeconds} 秒！`, true);
+  if (data.petRewardCoins) {
+    showToast(`🦴 已为小比熊赚取 +${data.petRewardCoins} 骨头币！`);
+  }
   generatePolaroidMemoryCard(
     data.word, 
     data.hint1,

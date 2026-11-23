@@ -624,6 +624,9 @@ socket.on('gomoku_game_over', (data) => {
   gameOverDesc.textContent = desc;
   punishmentResultBanner.textContent = '点击转盘中央指针，抽取专属惩罚彩蛋 🎯';
   gameOverModal.style.display = 'flex';
+  if (data.petRewardCoins) {
+    showToast(`🦴 已为小比熊赚取 +${data.petRewardCoins} 骨头币！`);
+  }
 });
 
 nextRoundBtn.addEventListener('click', () => {

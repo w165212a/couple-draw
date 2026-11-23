@@ -256,6 +256,9 @@ body {
   .cards-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+  .card-pet-wide {
+    grid-column: span 2;
+  }
 }
 
 /* 功能卡片通用样式 */
