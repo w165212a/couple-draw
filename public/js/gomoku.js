@@ -29,8 +29,11 @@ const ctx = gomokuCanvas.getContext('2d');
 
 const readyBtn = document.getElementById('readyBtn');
 const undoBtn = document.getElementById('undoBtn');
+const drawBtn = document.getElementById('drawBtn');
 const surrenderBtn = document.getElementById('surrenderBtn');
 const restartBtn = document.getElementById('restartBtn');
+const editWheelBtn = document.getElementById('editWheelBtn');
+const editWheelInModalBtn = document.getElementById('editWheelInModalBtn');
 
 // 弹窗引用
 const nameModal = document.getElementById('nameModal');
@@ -46,6 +49,19 @@ const undoPromptModal = document.getElementById('undoPromptModal');
 const undoPromptDesc = document.getElementById('undoPromptDesc');
 const acceptUndoBtn = document.getElementById('acceptUndoBtn');
 const rejectUndoBtn = document.getElementById('rejectUndoBtn');
+
+const drawPromptModal = document.getElementById('drawPromptModal');
+const drawPromptDesc = document.getElementById('drawPromptDesc');
+const acceptDrawBtn = document.getElementById('acceptDrawBtn');
+const rejectDrawBtn = document.getElementById('rejectDrawBtn');
+
+const wheelEditModal = document.getElementById('wheelEditModal');
+const wheelItemsList = document.getElementById('wheelItemsList');
+const newWheelItemInput = document.getElementById('newWheelItemInput');
+const addWheelItemBtn = document.getElementById('addWheelItemBtn');
+const resetWheelDefaultBtn = document.getElementById('resetWheelDefaultBtn');
+const cancelWheelEditBtn = document.getElementById('cancelWheelEditBtn');
+const saveWheelEditBtn = document.getElementById('saveWheelEditBtn');
 
 const gameOverModal = document.getElementById('gameOverModal');
 const gameOverTitle = document.getElementById('gameOverTitle');
@@ -71,8 +87,8 @@ let winningLine = null;
 let currentSkin = localStorage.getItem('gomoku_skin') || 'classic'; // 'classic' | 'pets' | 'gems'
 let soundEnabled = (localStorage.getItem('gomoku_sound') !== 'false');
 
-// 8项情侣趣味小惩罚
-const PUNISHMENTS = [
+// 8项默认情侣趣味小惩罚（支持房间内自定义修改同步）
+const DEFAULT_PUNISHMENTS = [
   "💆 给对方揉肩捏背 5 分钟",
   "🥤 明天给对方买一杯奶茶",
   "💌 录制一条超甜的专属语音",
@@ -82,6 +98,11 @@ const PUNISHMENTS = [
   "🍳 明天给对方剥鸡蛋/送早餐",
   "🌹 夸赞对方 3 个无敌大优点"
 ];
+
+let punishments = [...DEFAULT_PUNISHMENTS];
+let isSpinning = false;
+let currentWheelAngle = 0;
+let spinResetTimer = null;
 
 // 1. 初始化音效合成器 (Web Audio API)
 let audioCtx = null;
@@ -212,6 +233,13 @@ function setupAvatarPicker() {
 function joinGomoku() {
   socket.emit('gomoku_join', { room: roomName, name: playerName, avatar: selectedAvatar });
 }
+
+// 手机切后台断线重连后自动补回房间并刷新 Socket ID
+socket.on('connect', () => {
+  if (playerName) {
+    joinGomoku();
+  }
+});
 
 // 复制房间分享链接
 roomBtn.addEventListener('click', () => {
@@ -486,6 +514,14 @@ undoBtn.addEventListener('click', () => {
   showToast('🕊️ 悔棋申请已发送给对方，等待对方同意...');
 });
 
+if (drawBtn) {
+  drawBtn.addEventListener('click', () => {
+    if (gameStatus !== 'playing') return;
+    socket.emit('gomoku_draw_request');
+    showToast('🤝 已向对方发送和棋申请...');
+  });
+}
+
 surrenderBtn.addEventListener('click', () => {
   if (gameStatus !== 'playing') return;
   if (confirm('确定要认输吗？输了要接受神秘小惩罚哦~ 😜')) {
@@ -507,7 +543,13 @@ socket.on('gomoku_state', (data) => {
   lastMove = data.lastMove;
   winningLine = data.winningLine;
 
-  const me = data.players.find(p => p.socketId === socket.id);
+  if (Array.isArray(data.punishments) && data.punishments.length >= 2) {
+    punishments = [...data.punishments];
+    drawWheelCanvas();
+  }
+
+  const me = data.players.find(p => p.socketId === socket.id)
+    || data.players.find(p => p.name === playerName);
   if (me) {
     myColor = me.color;
     isMyReady = !!me.isReady;
@@ -525,6 +567,7 @@ socket.on('gomoku_state', (data) => {
     blackReadyTag.className = `ready-tag ${blackP.isReady ? 'is-ready' : 'not-ready'}`;
   } else {
     blackPlayerName.textContent = '等待加入...';
+    blackPlayerScore.textContent = '胜局: 0';
     blackReadyTag.textContent = '空缺';
     blackReadyTag.className = 'ready-tag not-ready';
   }
@@ -537,6 +580,7 @@ socket.on('gomoku_state', (data) => {
     whiteReadyTag.className = `ready-tag ${whiteP.isReady ? 'is-ready' : 'not-ready'}`;
   } else {
     whitePlayerName.textContent = '等待加入...';
+    whitePlayerScore.textContent = '胜局: 0';
     whiteReadyTag.textContent = '空缺';
     whiteReadyTag.className = 'ready-tag not-ready';
   }
@@ -548,6 +592,7 @@ socket.on('gomoku_state', (data) => {
   if (gameStatus === 'playing') {
     readyBtn.style.display = 'none';
     undoBtn.disabled = false;
+    if (drawBtn) drawBtn.disabled = false;
     surrenderBtn.disabled = false;
 
     if (currentTurn === 'black') {
@@ -561,6 +606,7 @@ socket.on('gomoku_state', (data) => {
     readyBtn.style.display = 'flex';
     readyBtn.innerHTML = isMyReady ? '<span>✓ 已准备 (等待开始)</span>' : '<span>❤️ 准备对局</span>';
     undoBtn.disabled = true;
+    if (drawBtn) drawBtn.disabled = true;
     surrenderBtn.disabled = true;
     turnIndicatorPill.className = 'turn-pill';
     turnText.textContent = '等待双方准备开局';
@@ -570,8 +616,14 @@ socket.on('gomoku_state', (data) => {
 });
 
 socket.on('gomoku_game_start', (data) => {
+  // 任意一方点击再来一局，双方自动关闭结算弹窗并复位转盘锁
+  gameOverModal.style.display = 'none';
+  if (drawPromptModal) drawPromptModal.style.display = 'none';
+  if (undoPromptModal) undoPromptModal.style.display = 'none';
+  if (spinResetTimer) clearTimeout(spinResetTimer);
+  isSpinning = false;
   playVictorySound();
-  showToast('♟️ 对局开始！执黑先手，祝你好运~');
+  showToast((data && data.msg) || '♟️ 对局开始！执黑先手，祝你好运~');
 });
 
 socket.on('gomoku_move_made', (data) => {
@@ -602,16 +654,45 @@ socket.on('gomoku_undo_rejected', (data) => {
   showToast(data.msg || '悔棋请求被拒绝啦~');
 });
 
+// 求和提示弹窗交互
+socket.on('gomoku_draw_prompt', ({ requester }) => {
+  if (!drawPromptModal) return;
+  drawPromptDesc.textContent = `【${requester}】觉得这盘棋难分胜负，向你申请握手言和，是否同意？🤝`;
+  drawPromptModal.style.display = 'flex';
+});
+
+if (acceptDrawBtn) {
+  acceptDrawBtn.addEventListener('click', () => {
+    socket.emit('gomoku_draw_response', { accepted: true });
+    drawPromptModal.style.display = 'none';
+  });
+}
+
+if (rejectDrawBtn) {
+  rejectDrawBtn.addEventListener('click', () => {
+    socket.emit('gomoku_draw_response', { accepted: false });
+    drawPromptModal.style.display = 'none';
+  });
+}
+
+socket.on('gomoku_draw_rejected', (data) => {
+  showToast(data.msg || '对方想继续切磋哦~');
+});
+
 // 结算与惩罚大转盘弹窗
 socket.on('gomoku_game_over', (data) => {
   playVictorySound();
+  if (spinResetTimer) clearTimeout(spinResetTimer);
+  isSpinning = false;
 
   let title = '';
   let desc = '';
 
   if (data.winner === 'draw') {
     title = '🤝 势均力敌 · 和棋！';
-    desc = '棋盘已满，你们俩的棋艺棋逢对手，不分伯仲！';
+    desc = data.isAgreedDraw
+      ? '双方友好握手言和！也可以转一盘娱乐彩蛋助兴哦~'
+      : '棋盘已满，你们俩的棋艺棋逢对手，不分伯仲！';
   } else {
     const isMeWinner = (data.winner === myColor);
     title = isMeWinner ? '🎉 恭喜你赢下本局！' : '😢 惜败！下次一定能赢回来！';
@@ -634,67 +715,64 @@ nextRoundBtn.addEventListener('click', () => {
   socket.emit('gomoku_restart');
 });
 
-// 7. 惩罚大转盘绘制与旋转逻辑
-function setupWheel() {
+// 7. 惩罚大转盘绘制、旋转与自定义编辑逻辑
+function drawWheelCanvas() {
+  if (!wheelCanvas) return;
   const wctx = wheelCanvas.getContext('2d');
-  const numSlices = PUNISHMENTS.length;
+  const numSlices = punishments.length;
+  if (numSlices === 0) return;
   const sliceAngle = (Math.PI * 2) / numSlices;
 
-  // 柔和马卡龙配色
   const sliceColors = [
     '#FFE4E6', '#FFF0F3', '#FEF3C7', '#F0FDF4',
     '#E0E7FF', '#F3E8FF', '#FCE7F3', '#FFEDD5'
   ];
 
-  function drawWheelCanvas() {
-    const dpr = window.devicePixelRatio || 1;
-    const size = 260;
-    wheelCanvas.width = size * dpr;
-    wheelCanvas.height = size * dpr;
-    wctx.resetTransform();
-    wctx.scale(dpr, dpr);
+  const dpr = window.devicePixelRatio || 1;
+  const size = 260;
+  wheelCanvas.width = size * dpr;
+  wheelCanvas.height = size * dpr;
+  wctx.resetTransform();
+  wctx.scale(dpr, dpr);
 
-    const cx = size / 2;
-    const cy = size / 2;
-    const r = size / 2 - 2;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size / 2 - 2;
 
-    for (let i = 0; i < numSlices; i++) {
-      const angle = i * sliceAngle - Math.PI / 2;
-      wctx.beginPath();
-      wctx.moveTo(cx, cy);
-      wctx.arc(cx, cy, r, angle, angle + sliceAngle);
-      wctx.fillStyle = sliceColors[i % sliceColors.length];
-      wctx.fill();
-      wctx.strokeStyle = '#FFF';
-      wctx.lineWidth = 2;
-      wctx.stroke();
+  for (let i = 0; i < numSlices; i++) {
+    const angle = i * sliceAngle - Math.PI / 2;
+    wctx.beginPath();
+    wctx.moveTo(cx, cy);
+    wctx.arc(cx, cy, r, angle, angle + sliceAngle);
+    wctx.fillStyle = sliceColors[i % sliceColors.length];
+    wctx.fill();
+    wctx.strokeStyle = '#FFF';
+    wctx.lineWidth = 2;
+    wctx.stroke();
 
-      // 文字
-      wctx.save();
-      wctx.translate(cx, cy);
-      wctx.rotate(angle + sliceAngle / 2);
-      wctx.textAlign = 'right';
-      wctx.fillStyle = '#374151';
-      wctx.font = 'bold 11px sans-serif';
-      const shortText = PUNISHMENTS[i].split(' ')[1] || PUNISHMENTS[i];
-      wctx.fillText(shortText.substring(0, 6), r - 12, 4);
-      wctx.restore();
-    }
+    wctx.save();
+    wctx.translate(cx, cy);
+    wctx.rotate(angle + sliceAngle / 2);
+    wctx.textAlign = 'right';
+    wctx.fillStyle = '#374151';
+    wctx.font = 'bold 11px sans-serif';
+    const parts = punishments[i].trim().split(/\s+/);
+    const labelText = parts.length > 1 ? parts.slice(1).join('') : punishments[i];
+    wctx.fillText(labelText.substring(0, 6), r - 12, 4);
+    wctx.restore();
   }
+}
 
+function setupWheel() {
   drawWheelCanvas();
 
-  // 转动转盘
-  let isSpinning = false;
   function triggerSpin() {
-    if (isSpinning) return;
+    if (isSpinning || punishments.length === 0) return;
     isSpinning = true;
 
-    // 随机选中一项
-    const targetIndex = Math.floor(Math.random() * numSlices);
-    const selectedItem = PUNISHMENTS[targetIndex];
+    const targetIndex = Math.floor(Math.random() * punishments.length);
+    const selectedItem = punishments[targetIndex];
 
-    // 同步给对方
     socket.emit('gomoku_spin_punishment', {
       targetIndex,
       punishment: selectedItem
@@ -703,22 +781,134 @@ function setupWheel() {
 
   wheelPointer.addEventListener('click', triggerSpin);
   if (spinWheelBtn) spinWheelBtn.addEventListener('click', triggerSpin);
+  setupWheelEditor();
 }
 
+function setupWheelEditor() {
+  if (!wheelEditModal) return;
+  let draftList = [];
+
+  function renderDraftList() {
+    wheelItemsList.innerHTML = '';
+    draftList.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'wheel-edit-row';
+      row.innerHTML = `
+        <span>${escapeHtml(item)}</span>
+        <button type="button" class="wheel-del-btn" title="删除">✕</button>
+      `;
+      row.querySelector('.wheel-del-btn').addEventListener('click', () => {
+        if (draftList.length <= 2) {
+          showToast('转盘至少需要保留 2 项哦~');
+          return;
+        }
+        draftList.splice(idx, 1);
+        renderDraftList();
+      });
+      wheelItemsList.appendChild(row);
+    });
+  }
+
+  function openEditor() {
+    draftList = [...punishments];
+    renderDraftList();
+    newWheelItemInput.value = '';
+    wheelEditModal.style.display = 'flex';
+  }
+
+  if (editWheelBtn) editWheelBtn.addEventListener('click', openEditor);
+  if (editWheelInModalBtn) editWheelInModalBtn.addEventListener('click', openEditor);
+
+  addWheelItemBtn.addEventListener('click', () => {
+    const text = newWheelItemInput.value.trim();
+    if (!text) return;
+    if (draftList.length >= 12) {
+      showToast('最多支持 12 项惩罚哦，可先删除多余的~');
+      return;
+    }
+    draftList.push(text);
+    newWheelItemInput.value = '';
+    renderDraftList();
+  });
+
+  newWheelItemInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addWheelItemBtn.click();
+    }
+  });
+
+  resetWheelDefaultBtn.addEventListener('click', () => {
+    draftList = [...DEFAULT_PUNISHMENTS];
+    renderDraftList();
+  });
+
+  cancelWheelEditBtn.addEventListener('click', () => {
+    wheelEditModal.style.display = 'none';
+  });
+
+  wheelEditModal.addEventListener('click', (e) => {
+    if (e.target === wheelEditModal) wheelEditModal.style.display = 'none';
+  });
+
+  saveWheelEditBtn.addEventListener('click', () => {
+    if (draftList.length < 2) {
+      showToast('至少需要 2 项内容~');
+      return;
+    }
+    socket.emit('gomoku_update_punishments', { punishments: draftList });
+    wheelEditModal.style.display = 'none';
+  });
+}
+
+socket.on('gomoku_punishments_updated', ({ punishments: nextList, operator }) => {
+  if (Array.isArray(nextList) && nextList.length >= 2) {
+    punishments = [...nextList];
+    drawWheelCanvas();
+    showToast(`✏️ ${operator || '对方'} 更新了惩罚转盘内容！`);
+  }
+});
+
+socket.on('gomoku_error', ({ msg }) => {
+  showToast(msg || '操作失败~');
+});
+
 socket.on('gomoku_punishment_result', ({ targetIndex, punishment, spinner }) => {
-  const numSlices = PUNISHMENTS.length;
+  isSpinning = true;
+  if (spinResetTimer) clearTimeout(spinResetTimer);
+
+  const numSlices = Math.max(1, punishments.length);
+  const safeIndex = targetIndex % numSlices;
   const sliceDeg = 360 / numSlices;
-  // 逆时针计算指针指向
-  const targetDeg = 360 * 5 + (360 - (targetIndex * sliceDeg + sliceDeg / 2));
+  const desiredMod = (360 - (safeIndex * sliceDeg + sliceDeg / 2)) % 360;
+  const currentMod = currentWheelAngle % 360;
+  let delta = (desiredMod - currentMod + 360) % 360;
+  if (delta < 45) delta += 360;
+
+  currentWheelAngle += 360 * 5 + delta;
 
   wheelCanvas.style.transition = 'transform 3.8s cubic-bezier(0.15, 0.95, 0.2, 1)';
-  wheelCanvas.style.transform = `rotate(${targetDeg}deg)`;
+  wheelCanvas.style.transform = `rotate(${currentWheelAngle}deg)`;
 
-  setTimeout(() => {
-    punishmentResultBanner.innerHTML = `🎁 抽取结果：<b>${punishment}</b>`;
-    showToast(`🎯 【${spinner}】抽取了专属惩罚！`);
+  spinResetTimer = setTimeout(() => {
+    isSpinning = false;
+    punishmentResultBanner.innerHTML = `🎁 抽取结果：<b>${escapeHtml(punishment)}</b>`;
+    showToast(`🎯 【${spinner || '对方'}】抽取了专属惩罚！`);
   }, 3900);
 });
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"'`=/]/g, (s) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+    '/': '&#x2F;',
+    '`': '&#x60;',
+    '=': '&#x3D;'
+  }[s]));
+}
 
 // 提示吐司
 function showToast(msg) {

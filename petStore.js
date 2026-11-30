@@ -209,6 +209,7 @@ if (useSupabase) {
 // 本地开发无环境变量时的内存降级存储
 const memoryPets = new Map();
 const memoryLogs = new Map();
+const memoryGallery = new Map();
 let memoryLogSeq = 1;
 
 // 按 roomId 进行轻量异步互斥锁，避免双人并发操作互相覆盖
@@ -368,12 +369,13 @@ async function dbUpdatePet(roomId, patch) {
 async function dbFetchLogs(roomId, limit = 25) {
   if (!useSupabase) {
     const list = memoryLogs.get(roomId) || [];
-    return list.slice(0, limit);
+    return list.filter(item => item.action_type !== 'gallery_item').slice(0, limit);
   }
   const { data, error } = await supabase
     .from('pet_logs')
     .select('*')
     .eq('room_id', roomId)
+    .neq('action_type', 'gallery_item')
     .order('created_at', { ascending: false })
     .limit(limit);
 
@@ -856,6 +858,245 @@ async function rewardCoins(roomId, amount, actorName, actorAvatar, reason) {
   }
 }
 
+// ==================== 云端共享画册 & 云端房间配置（复用 pets / pet_logs 表） ====================
+
+const GALLERY_ACTION_TYPE = 'gallery_item';
+
+function parseGalleryRow(row) {
+  if (!row) return null;
+  let parsed = {};
+  try {
+    parsed = JSON.parse(row.message || '{}');
+  } catch (e) {
+    parsed = {};
+  }
+  if (!parsed.img) return null;
+  return {
+    id: row.id,
+    room_id: row.room_id,
+    img: parsed.img,
+    word: parsed.word || '未命名画作',
+    date: parsed.date || '',
+    drawer: parsed.drawer || row.actor_name || '画手',
+    guesser: parsed.guesser || '',
+    created_at: row.created_at
+  };
+}
+
+/**
+ * 保存一幅拍立得画作到双人云端共享画册
+ */
+async function saveGalleryItem(roomId, payload = {}) {
+  const safeRoom = (roomId || 'sweet520').trim() || 'sweet520';
+  const img = typeof payload.img === 'string' ? payload.img : '';
+  if (!img.startsWith('data:image/')) {
+    throw new Error('无效的图片格式');
+  }
+
+  const word = String(payload.word || '默契画作').trim().slice(0, 30);
+  const date = String(payload.date || '').trim().slice(0, 30);
+  const drawer = String(payload.drawer || '画手').trim().slice(0, 20);
+  const guesser = String(payload.guesser || '').trim().slice(0, 20);
+
+  return withRoomLock(safeRoom, async () => {
+    // 满足 pet_logs.room_id 外键约束
+    if (!(await dbFetchPet(safeRoom))) {
+      await dbInsertPet(createDefaultPetRow(safeRoom));
+    }
+
+    const packedMsg = JSON.stringify({ img, word, date, drawer, guesser });
+
+    if (!useSupabase) {
+      const list = memoryGallery.get(safeRoom) || [];
+      const row = {
+        id: memoryLogSeq++,
+        room_id: safeRoom,
+        actor_name: drawer,
+        actor_avatar: '🎨',
+        action_type: GALLERY_ACTION_TYPE,
+        message: packedMsg,
+        created_at: new Date().toISOString()
+      };
+      list.unshift(row);
+      if (list.length > 60) list.length = 60;
+      memoryGallery.set(safeRoom, list);
+      return parseGalleryRow(row);
+    }
+
+    const { data, error } = await supabase
+      .from('pet_logs')
+      .insert({
+        room_id: safeRoom,
+        actor_name: drawer,
+        actor_avatar: '🎨',
+        action_type: GALLERY_ACTION_TYPE,
+        message: packedMsg
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+    return parseGalleryRow(data);
+  });
+}
+
+/**
+ * 获取房间云端共享画册列表
+ */
+async function getGalleryItems(roomId, limit = 60) {
+  const safeRoom = (roomId || 'sweet520').trim() || 'sweet520';
+  if (!useSupabase) {
+    const list = memoryGallery.get(safeRoom) || [];
+    return list.slice(0, limit).map(parseGalleryRow).filter(Boolean);
+  }
+
+  const { data, error } = await supabase
+    .from('pet_logs')
+    .select('*')
+    .eq('room_id', safeRoom)
+    .eq('action_type', GALLERY_ACTION_TYPE)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error) throw error;
+  return (data || []).map(parseGalleryRow).filter(Boolean);
+}
+
+/**
+ * 删除云端共享画册中的单幅画作
+ */
+async function deleteGalleryItem(roomId, itemId) {
+  const safeRoom = (roomId || 'sweet520').trim() || 'sweet520';
+  const numericId = Number(itemId);
+  if (!Number.isFinite(numericId)) {
+    return false;
+  }
+
+  if (!useSupabase) {
+    const list = memoryGallery.get(safeRoom) || [];
+    const next = list.filter(item => Number(item.id) !== numericId);
+    memoryGallery.set(safeRoom, next);
+    return next.length < list.length;
+  }
+
+  const { error } = await supabase
+    .from('pet_logs')
+    .delete()
+    .eq('id', numericId)
+    .eq('room_id', safeRoom)
+    .eq('action_type', GALLERY_ACTION_TYPE);
+
+  if (error) throw error;
+  return true;
+}
+
+function getRoomMetaKey(roomId) {
+  const safeRoom = (roomId || 'sweet520').trim() || 'sweet520';
+  return `__meta__:${safeRoom}`;
+}
+
+function normalizeRoomMeta(metaObj) {
+  const raw = metaObj && typeof metaObj === 'object' ? metaObj : {};
+  const customWords = Array.isArray(raw.customWords)
+    ? raw.customWords.filter(w => w && typeof w.word === 'string' && w.word.trim())
+    : [];
+  const gomokuPunishments = Array.isArray(raw.gomokuPunishments) && raw.gomokuPunishments.length >= 2
+    ? raw.gomokuPunishments.map(s => String(s || '').trim()).filter(Boolean).slice(0, 12)
+    : null;
+  return { customWords, gomokuPunishments };
+}
+
+/**
+ * 读取房间云端扩展配置（专属投喂词库、五子棋自定义惩罚转盘）
+ */
+async function getRoomMeta(roomId) {
+  const metaKey = getRoomMetaKey(roomId);
+  try {
+    const row = await dbFetchPet(metaKey);
+    if (!row) return { customWords: [], gomokuPunishments: null };
+    return normalizeRoomMeta(row.equipped_items);
+  } catch (err) {
+    console.error('读取房间云端配置失败:', err.message);
+    return { customWords: [], gomokuPunishments: null };
+  }
+}
+
+async function saveRoomMeta(roomId, updater) {
+  const metaKey = getRoomMetaKey(roomId);
+  return withRoomLock(metaKey, async () => {
+    const existing = await dbFetchPet(metaKey);
+    const currentMeta = existing
+      ? normalizeRoomMeta(existing.equipped_items)
+      : { customWords: [], gomokuPunishments: null };
+    const nextMeta = normalizeRoomMeta(updater(currentMeta));
+
+    if (!existing) {
+      const row = createDefaultPetRow(metaKey);
+      row.name = '房间配置';
+      row.equipped_items = nextMeta;
+      await dbInsertPet(row);
+    } else {
+      await dbUpdatePet(metaKey, {
+        equipped_items: nextMeta,
+        last_updated_at: new Date().toISOString()
+      });
+    }
+    return nextMeta;
+  });
+}
+
+/**
+ * 添加房间专属投喂词到云端，避免 Render 重启丢失
+ */
+async function addCloudCustomWord(roomId, word) {
+  const cleanWord = String(word || '').trim();
+  if (!cleanWord || cleanWord.length > 20) {
+    return { added: false, customWords: [] };
+  }
+
+  let added = false;
+  const meta = await saveRoomMeta(roomId, (cur) => {
+    const exists = cur.customWords.some(w => w.word === cleanWord);
+    if (exists) return cur;
+    added = true;
+    const nextWords = [
+      ...cur.customWords,
+      {
+        word: cleanWord,
+        hint1: '两人的专属回忆',
+        hint2: '仔细回忆一下发生过的事'
+      }
+    ];
+    return { ...cur, customWords: nextWords };
+  });
+
+  return { added, customWords: meta.customWords };
+}
+
+/**
+ * 保存五子棋房间自定义惩罚转盘文案到云端
+ */
+async function saveGomokuPunishments(roomId, list) {
+  if (!Array.isArray(list)) {
+    throw new Error('惩罚列表格式不正确');
+  }
+  const cleaned = list
+    .map(item => String(item || '').trim().slice(0, 28))
+    .filter(Boolean)
+    .slice(0, 12);
+
+  if (cleaned.length < 2) {
+    throw new Error('转盘至少需要保留 2 项惩罚内容哦~');
+  }
+
+  const meta = await saveRoomMeta(roomId, (cur) => ({
+    ...cur,
+    gomokuPunishments: cleaned
+  }));
+
+  return meta.gomokuPunishments;
+}
+
 /**
  * 健康检查接口（同时可用作 Supabase 与 Render 保活探测）
  */
@@ -883,5 +1124,11 @@ module.exports = {
   getOrCreatePet,
   performAction,
   rewardCoins,
-  checkHealth
+  checkHealth,
+  saveGalleryItem,
+  getGalleryItems,
+  deleteGalleryItem,
+  getRoomMeta,
+  addCloudCustomWord,
+  saveGomokuPunishments
 };

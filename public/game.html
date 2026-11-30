@@ -104,6 +104,7 @@
         </div>
 
         <div class="action-tools">
+          <button class="tool-btn undo-btn" id="undoStrokeBtn" title="撤销上一笔">↩️ 撤销</button>
           <button class="tool-btn eraser-btn" id="eraserBtn" title="橡皮擦">🧹 橡皮</button>
           <button class="tool-btn clear-btn" id="clearBtn" title="清空画板">🗑️ 清屏</button>
         </div>
@@ -255,20 +256,20 @@
       </div>
     </div>
 
-    <!-- 6. 画册弹窗 (历史画作瀑布流) -->
+    <!-- 6. 画册弹窗 (云端双人共享画作瀑布流) -->
     <div class="modal-overlay" id="galleryModal" style="display: none;">
       <div class="modal-card gallery-modal-card">
         <div class="gallery-header">
-          <h3>📖 我们的画册</h3>
+          <h3>📖 我们的共享画册</h3>
           <button class="close-gallery-btn" id="closeGalleryBtn">✕</button>
         </div>
-        <p class="gallery-tip">手机本地永久保存，点击卡片可查看大图详情并返回~</p>
+        <p class="gallery-tip">云端双人共享保存，点击卡片可查看大图详情并返回~</p>
 
         <div class="gallery-grid" id="galleryGrid">
           <!-- 动态加载历史画作图片 -->
         </div>
 
-        <button class="clear-gallery-btn" id="clearGalleryBtn" style="display: none;">清空本地画册</button>
+        <button class="clear-gallery-btn" id="clearGalleryBtn" style="display: none;">清空本机旧缓存</button>
       </div>
     </div>
 
@@ -278,6 +279,7 @@
         <div class="preview-header">
           <button class="back-pill-btn" id="closePreviewBtn">← 返回画册</button>
           <span class="preview-title" id="previewTitle">画作详情</span>
+          <button class="delete-pill-btn" id="deleteGalleryPhotoBtn" title="删除这幅画作">🗑️</button>
         </div>
         
         <div class="preview-img-wrapper">

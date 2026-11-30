@@ -26,6 +26,9 @@
       </div>
 
       <div class="header-right">
+        <button class="nav-pill-btn" id="editWheelBtn" title="自定义惩罚转盘内容">
+          <span>✏️ 转盘</span>
+        </button>
         <button class="nav-pill-btn primary" id="skinToggleBtn" title="切换棋子皮肤">
           <span>🎨 皮肤</span>
         </button>
@@ -84,6 +87,9 @@
       </button>
       <button class="action-btn action-btn-secondary" id="undoBtn" disabled>
         <span>↩️ 悔棋</span>
+      </button>
+      <button class="action-btn action-btn-secondary" id="drawBtn" disabled>
+        <span>🤝 求和</span>
       </button>
       <button class="action-btn action-btn-secondary" id="surrenderBtn" disabled>
         <span>🏳️ 认输</span>
@@ -145,6 +151,37 @@
       <div class="modal-btn-row">
         <button class="modal-btn cancel" id="spinWheelBtn">转动转盘 🎲</button>
         <button class="modal-btn primary" id="nextRoundBtn">再来一局 (交换先手) 🔄</button>
+      </div>
+      <button class="wheel-edit-in-modal" id="editWheelInModalBtn">✏️ 自定义转盘惩罚项</button>
+    </div>
+  </div>
+
+  <!-- 3.5 求和提示弹窗 -->
+  <div class="modal-overlay" id="drawPromptModal">
+    <div class="modal-dialog">
+      <div class="modal-title">🤝 和棋申请</div>
+      <div class="modal-desc" id="drawPromptDesc">对方提出本局和棋，是否同意？</div>
+      <div class="modal-btn-row">
+        <button class="modal-btn cancel" id="rejectDrawBtn">再战到底 💪</button>
+        <button class="modal-btn primary" id="acceptDrawBtn">同意和棋 🤝</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3.6 自定义惩罚转盘编辑弹窗 -->
+  <div class="modal-overlay" id="wheelEditModal">
+    <div class="modal-dialog">
+      <div class="modal-title">✏️ 自定义惩罚大转盘</div>
+      <div class="modal-desc">自由增删你们专属的输赢小彩蛋（2~12项），保存后双人同步生效：</div>
+      <div class="wheel-edit-list" id="wheelItemsList"></div>
+      <div class="wheel-add-row">
+        <input type="text" id="newWheelItemInput" class="wheel-add-input" placeholder="输入新惩罚（如：请吃顿火锅）" maxlength="28">
+        <button type="button" class="wheel-add-btn" id="addWheelItemBtn">+ 添加</button>
+      </div>
+      <div class="modal-btn-row">
+        <button type="button" class="modal-btn cancel" id="resetWheelDefaultBtn">恢复默认</button>
+        <button type="button" class="modal-btn cancel" id="cancelWheelEditBtn">取消</button>
+        <button type="button" class="modal-btn primary" id="saveWheelEditBtn">保存同步</button>
       </div>
     </div>
   </div>

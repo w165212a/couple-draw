@@ -82,9 +82,20 @@ function getAllWordsPool() {
   return allPool;
 }
 
-// 从 1000 个精选词库中真正随机挑出 4 个（支持换一批刷新）
-function getCandidateWords(count = 4, excludeWords = []) {
-  const pool = getAllWordsPool();
+// 从 1000 个精选词库 + 云端投喂词库中真正随机挑出 4 个（支持换一批刷新）
+function getCandidateWords(count = 4, excludeWords = [], extraWords = []) {
+  const basePool = getAllWordsPool();
+  const seen = new Set(basePool.map(item => item.word));
+  const pool = [...basePool];
+  if (Array.isArray(extraWords)) {
+    for (const item of extraWords) {
+      if (item && item.word && !seen.has(item.word)) {
+        seen.add(item.word);
+        pool.push(item);
+      }
+    }
+  }
+
   const filtered = pool.filter(item => !excludeWords.includes(item.word));
   const candidatePool = filtered.length >= count ? filtered : pool;
 
@@ -102,6 +113,9 @@ function getCandidateWords(count = 4, excludeWords = []) {
 
   return selected;
 }
+
+// 解析 JSON 请求体（支持云端画册 Base64 图片上传）
+app.use(express.json({ limit: '4mb' }));
 
 // 静态文件服务
 app.use(express.static(path.join(__dirname, 'public')));
@@ -124,6 +138,50 @@ app.get('/api/pet/health', async (req, res) => {
   const status = await petStore.checkHealth();
   res.status(status.ok ? 200 : 503).json(status);
 });
+
+// ==================== 双人云端共享画册 REST 接口 ====================
+app.get('/api/gallery', async (req, res) => {
+  try {
+    const room = (req.query.room || 'sweet520').trim() || 'sweet520';
+    const items = await petStore.getGalleryItems(room, 60);
+    res.json({ ok: true, items });
+  } catch (err) {
+    console.error('获取云端画册失败:', err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/gallery', async (req, res) => {
+  try {
+    const { room, img, word, date, drawer, guesser } = req.body || {};
+    const saved = await petStore.saveGalleryItem(room || 'sweet520', {
+      img,
+      word,
+      date,
+      drawer,
+      guesser
+    });
+    res.json({ ok: true, item: saved });
+  } catch (err) {
+    console.error('保存云端画册失败:', err.message);
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/gallery/:id', async (req, res) => {
+  try {
+    const room = (req.query.room || 'sweet520').trim() || 'sweet520';
+    const deleted = await petStore.deleteGalleryItem(room, req.params.id);
+    res.json({ ok: deleted });
+  } catch (err) {
+    console.error('删除云端画册作品失败:', err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 各游戏 Socket 频道隔离前缀，避免相同房间号跨游戏串台
+const drawChannel = (roomId) => `draw:${roomId}`;
+const gomokuChannel = (roomId) => `gomoku:${roomId}`;
 
 // ==================== 电子宠物在线追踪与奖励联动 ====================
 const petOnlineUsers = new Map();
@@ -200,7 +258,15 @@ function broadcastGomokuState(roomId) {
   const room = gomokuRooms[roomId];
   if (!room) return;
 
-  io.to(roomId).emit('gomoku_state', {
+  const blackP = room.players.find(p => p.color === 'black');
+  const whiteP = room.players.find(p => p.color === 'white');
+  const syncedScores = {
+    black: blackP ? (blackP.score || 0) : (room.scores?.black || 0),
+    white: whiteP ? (whiteP.score || 0) : (room.scores?.white || 0)
+  };
+  room.scores = syncedScores;
+
+  io.to(gomokuChannel(roomId)).emit('gomoku_state', {
     roomId: room.id,
     players: room.players.map(p => ({
       socketId: p.socketId,
@@ -213,12 +279,22 @@ function broadcastGomokuState(roomId) {
     board: room.board,
     currentTurn: room.currentTurn,
     status: room.status,
-    scores: room.scores,
+    scores: syncedScores,
     lastMove: room.lastMove,
     winner: room.winner,
     winnerName: room.winnerName,
-    winningLine: room.winningLine
+    winningLine: room.winningLine,
+    punishments: room.punishments || null
   });
+}
+
+function findGomokuPlayer(gRoom, socketId, playerName) {
+  let player = gRoom.players.find(p => p.socketId === socketId);
+  if (!player && playerName) {
+    player = gRoom.players.find(p => p.name === playerName);
+    if (player) player.socketId = socketId;
+  }
+  return player;
 }
 
 // 房间状态数据 (你画我猜)
@@ -229,7 +305,7 @@ function broadcastRoomInfo(roomId) {
   const room = rooms[roomId];
   if (!room) return;
 
-  io.to(roomId).emit('room_info', {
+  io.to(drawChannel(roomId)).emit('room_info', {
     players: room.players.map((p, idx) => ({
       name: p.name,
       avatar: p.avatar || '🐱',
@@ -255,12 +331,12 @@ function startOrResumeGameTimer(roomId) {
 
   room.timerInterval = setInterval(() => {
     room.timerSeconds--;
-    io.to(roomId).emit('timer_tick', { seconds: room.timerSeconds });
+    io.to(drawChannel(roomId)).emit('timer_tick', { seconds: room.timerSeconds });
 
     // 剩余 60 秒触发第一提示
     if (room.timerSeconds === 60 && !room.hint1Revealed) {
       room.hint1Revealed = true;
-      io.to(roomId).emit('progressive_hint', {
+      io.to(drawChannel(roomId)).emit('progressive_hint', {
         level: 1,
         hint: room.currentWordObj.hint1,
         msg: `💡 进阶提示 ①：【${room.currentWordObj.hint1}】`
@@ -270,7 +346,7 @@ function startOrResumeGameTimer(roomId) {
     // 剩余 30 秒触发第二提示
     if (room.timerSeconds === 30 && !room.hint2Revealed) {
       room.hint2Revealed = true;
-      io.to(roomId).emit('progressive_hint', {
+      io.to(drawChannel(roomId)).emit('progressive_hint', {
         level: 2,
         hint: room.currentWordObj.hint2,
         msg: `💡 进阶提示 ②：【${room.currentWordObj.hint2}】`
@@ -285,7 +361,7 @@ function startOrResumeGameTimer(roomId) {
       room.isPaused = false;
 
       const drawer = room.players[room.currentDrawerIndex];
-      io.to(roomId).emit('round_timeout', {
+      io.to(drawChannel(roomId)).emit('round_timeout', {
         word: room.currentWordObj.word,
         hint1: room.currentWordObj.hint1,
         hint2: room.currentWordObj.hint2,
@@ -294,7 +370,8 @@ function startOrResumeGameTimer(roomId) {
 
       broadcastRoomInfo(roomId);
 
-      setTimeout(() => {
+      if (room.nextRoundTimeout) clearTimeout(room.nextRoundTimeout);
+      room.nextRoundTimeout = setTimeout(() => {
         if (rooms[roomId] && rooms[roomId].players.length >= 2) {
           resolveNextDrawer(roomId);
           startWordSelectionPhase(roomId);
@@ -310,11 +387,15 @@ io.on('connection', (socket) => {
   let userAvatar = null;
 
   socket.on('join_room', ({ room, name, avatar }) => {
-    userRoom = (room || 'sweet520').trim();
-    userName = (name || '神秘宝贝').trim();
+    const nextRoom = (room || 'sweet520').trim() || 'sweet520';
+    if (userRoom && userRoom !== nextRoom) {
+      socket.leave(drawChannel(userRoom));
+    }
+    userRoom = nextRoom;
+    userName = (name || '神秘宝贝').trim() || '神秘宝贝';
     userAvatar = avatar || '🐱';
 
-    socket.join(userRoom);
+    socket.join(drawChannel(userRoom));
 
     if (!rooms[userRoom]) {
       rooms[userRoom] = {
@@ -323,6 +404,7 @@ io.on('connection', (socket) => {
         currentDrawerIndex: 0,
         currentWordObj: null,
         candidateWords: [],
+        cloudCustomWords: [],
         state: 'lobby', // 'lobby' | 'selecting_word' | 'playing' | 'round_end'
         gameStarted: false,
         isPaused: false,
@@ -332,12 +414,21 @@ io.on('connection', (socket) => {
         hint2Revealed: false,
         wordPickSeconds: 15,
         wordPickInterval: null,
+        wordPickPaused: false,
+        nextRoundTimeout: null,
         roundStartTime: 0,
         drawHistory: []
       };
     }
 
     const currentRoom = rooms[userRoom];
+
+    // 异步拉取云端投喂词库（避免 Render 重启丢失）
+    petStore.getRoomMeta(userRoom).then(meta => {
+      if (rooms[userRoom] && Array.isArray(meta.customWords)) {
+        rooms[userRoom].cloudCustomWords = meta.customWords;
+      }
+    }).catch(() => {});
 
     // 检查是否已有同名玩家重连
     const existingIndex = currentRoom.players.findIndex(p => p.name === userName);
@@ -418,7 +509,7 @@ io.on('connection', (socket) => {
       startOrResumeGameTimer(userRoom);
     }
 
-    io.to(userRoom).emit('pause_status_changed', {
+    io.to(drawChannel(userRoom)).emit('pause_status_changed', {
       isPaused: room.isPaused,
       operator: userName
     });
@@ -436,17 +527,43 @@ io.on('connection', (socket) => {
     broadcastRoomInfo(userRoom);
   });
 
+  // 选词倒计时共用循环（支持自定义出题时暂停/恢复）
+  function startWordPickCountdown(roomId) {
+    const room = rooms[roomId];
+    if (!room || room.state !== 'selecting_word') return;
+    if (room.wordPickInterval) clearInterval(room.wordPickInterval);
+
+    room.wordPickInterval = setInterval(() => {
+      if (room.wordPickPaused) return;
+      room.wordPickSeconds--;
+      io.to(drawChannel(roomId)).emit('word_pick_tick', { seconds: room.wordPickSeconds });
+
+      if (room.wordPickSeconds <= 0) {
+        clearInterval(room.wordPickInterval);
+        room.wordPickInterval = null;
+        const defaultChoice = room.candidateWords[0];
+        console.log(`[${roomId}] 选词超时，自动选择第 1 个词: 【${defaultChoice.word}】`);
+        startDrawingPhase(roomId, defaultChoice);
+      }
+    }, 1000);
+  }
+
   // 开始自主选词阶段 (4 选 1 + 换一批)
   function startWordSelectionPhase(roomId) {
     const room = rooms[roomId];
     if (!room || room.players.length < 2) return;
 
+    if (room.nextRoundTimeout) {
+      clearTimeout(room.nextRoundTimeout);
+      room.nextRoundTimeout = null;
+    }
     if (room.timerInterval) clearInterval(room.timerInterval);
     if (room.wordPickInterval) clearInterval(room.wordPickInterval);
 
     room.state = 'selecting_word';
     room.isPaused = false;
-    room.candidateWords = getCandidateWords(4);
+    room.wordPickPaused = false;
+    room.candidateWords = getCandidateWords(4, [], room.cloudCustomWords || []);
     room.wordPickSeconds = 15;
     room.hint1Revealed = false;
     room.hint2Revealed = false;
@@ -468,19 +585,43 @@ io.on('connection', (socket) => {
     });
 
     broadcastRoomInfo(roomId);
-
-    room.wordPickInterval = setInterval(() => {
-      room.wordPickSeconds--;
-      io.to(roomId).emit('word_pick_tick', { seconds: room.wordPickSeconds });
-
-      if (room.wordPickSeconds <= 0) {
-        clearInterval(room.wordPickInterval);
-        const defaultChoice = room.candidateWords[0];
-        console.log(`[${roomId}] 选词超时，自动选择第 1 个词: 【${defaultChoice.word}】`);
-        startDrawingPhase(roomId, defaultChoice);
-      }
-    }, 1000);
+    startWordPickCountdown(roomId);
   }
+
+  // 画手点“自己出题”时暂停选词倒计时，防止打字超时被系统切词
+  socket.on('pause_word_pick', () => {
+    if (!userRoom || !rooms[userRoom]) return;
+    const room = rooms[userRoom];
+    if (room.state !== 'selecting_word') return;
+    const drawer = room.players[room.currentDrawerIndex];
+    if (!drawer || drawer.name !== userName) return;
+
+    room.wordPickPaused = true;
+    if (room.wordPickInterval) {
+      clearInterval(room.wordPickInterval);
+      room.wordPickInterval = null;
+    }
+    io.to(drawChannel(userRoom)).emit('word_pick_paused', {
+      paused: true,
+      seconds: room.wordPickSeconds
+    });
+  });
+
+  // 画手点“返回词库选择”时恢复选词倒计时
+  socket.on('resume_word_pick', () => {
+    if (!userRoom || !rooms[userRoom]) return;
+    const room = rooms[userRoom];
+    if (room.state !== 'selecting_word') return;
+    const drawer = room.players[room.currentDrawerIndex];
+    if (!drawer || drawer.name !== userName) return;
+
+    room.wordPickPaused = false;
+    io.to(drawChannel(userRoom)).emit('word_pick_paused', {
+      paused: false,
+      seconds: room.wordPickSeconds
+    });
+    startWordPickCountdown(userRoom);
+  });
 
   // 画手刷新候选词（换一批）
   socket.on('refresh_candidates', () => {
@@ -492,7 +633,7 @@ io.on('connection', (socket) => {
     if (!drawer || drawer.name !== userName) return;
 
     const oldWords = room.candidateWords.map(c => c.word);
-    room.candidateWords = getCandidateWords(4, oldWords);
+    room.candidateWords = getCandidateWords(4, oldWords, room.cloudCustomWords || []);
 
     console.log(`[${userRoom}] 画手 ${drawer.name} 刷新了候选词:`, room.candidateWords.map(c => c.word));
 
@@ -511,10 +652,17 @@ io.on('connection', (socket) => {
     const drawer = room.players[room.currentDrawerIndex];
     if (!drawer || drawer.name !== userName) return;
 
-    if (room.wordPickInterval) clearInterval(room.wordPickInterval);
+    const cleanWord = String(word || '').trim();
+    if (!cleanWord) return;
 
-    console.log(`[${userRoom}] 画手 ${drawer.name} 选中: 【${word}】`);
-    startDrawingPhase(userRoom, { word, hint1, hint2 });
+    if (room.wordPickInterval) {
+      clearInterval(room.wordPickInterval);
+      room.wordPickInterval = null;
+    }
+    room.wordPickPaused = false;
+
+    console.log(`[${userRoom}] 画手 ${drawer.name} 选中: 【${cleanWord}】`);
+    startDrawingPhase(userRoom, { word: cleanWord, hint1, hint2 });
   });
 
   // 正式进入作画与猜题阶段
@@ -522,9 +670,15 @@ io.on('connection', (socket) => {
     const room = rooms[roomId];
     if (!room || room.players.length < 2) return;
 
+    if (room.nextRoundTimeout) {
+      clearTimeout(room.nextRoundTimeout);
+      room.nextRoundTimeout = null;
+    }
+
     room.currentWordObj = wordObj;
     room.state = 'playing';
     room.isPaused = false;
+    room.wordPickPaused = false;
     room.drawHistory = [];
     room.timerSeconds = 90;
     room.roundStartTime = Date.now();
@@ -591,20 +745,10 @@ io.on('connection', (socket) => {
     const room = rooms[userRoom];
     if (room.state !== 'playing') return;
 
-    // 暂停状态下开启双人涂鸦模式：双方皆可作画并同步！
-    if (room.isPaused) {
-      if (data.type === 'clear') {
-        room.drawHistory = [];
-      } else {
-        room.drawHistory.push(data);
-      }
-      socket.to(userRoom).emit('draw_action', data);
-      return;
+    if (!room.isPaused) {
+      const currentDrawer = room.players[room.currentDrawerIndex];
+      if (!currentDrawer || currentDrawer.name !== userName) return;
     }
-
-    // 正常游戏时：仅当前画手可以绘图
-    const currentDrawer = room.players[room.currentDrawerIndex];
-    if (!currentDrawer || currentDrawer.name !== userName) return;
 
     if (data.type === 'clear') {
       room.drawHistory = [];
@@ -612,7 +756,35 @@ io.on('connection', (socket) => {
       room.drawHistory.push(data);
     }
 
-    socket.to(userRoom).emit('draw_action', data);
+    socket.to(drawChannel(userRoom)).emit('draw_action', data);
+  });
+
+  // 撤销上一笔（从 drawHistory 末尾移除最后一笔 start~end）
+  socket.on('undo_stroke', () => {
+    if (!userRoom || !rooms[userRoom]) return;
+    const room = rooms[userRoom];
+    if (room.state !== 'playing' || room.drawHistory.length === 0) return;
+
+    if (!room.isPaused) {
+      const currentDrawer = room.players[room.currentDrawerIndex];
+      if (!currentDrawer || currentDrawer.name !== userName) return;
+    }
+
+    let lastStartIdx = -1;
+    for (let i = room.drawHistory.length - 1; i >= 0; i--) {
+      if (room.drawHistory[i].type === 'start') {
+        lastStartIdx = i;
+        break;
+      }
+    }
+
+    if (lastStartIdx !== -1) {
+      room.drawHistory = room.drawHistory.slice(0, lastStartIdx);
+    } else {
+      room.drawHistory = [];
+    }
+
+    io.to(drawChannel(userRoom)).emit('sync_canvas', room.drawHistory);
   });
 
   // 猜答案
@@ -648,7 +820,7 @@ io.on('connection', (socket) => {
         `你画我猜猜中【${room.currentWordObj.word}】`
       );
 
-      io.to(userRoom).emit('round_win', {
+      io.to(drawChannel(userRoom)).emit('round_win', {
         word: room.currentWordObj.word,
         hint1: room.currentWordObj.hint1,
         hint2: room.currentWordObj.hint2,
@@ -662,14 +834,15 @@ io.on('connection', (socket) => {
 
       broadcastRoomInfo(userRoom);
 
-      setTimeout(() => {
+      if (room.nextRoundTimeout) clearTimeout(room.nextRoundTimeout);
+      room.nextRoundTimeout = setTimeout(() => {
         if (rooms[userRoom] && rooms[userRoom].players.length >= 2) {
           resolveNextDrawer(userRoom);
           startWordSelectionPhase(userRoom);
         }
       }, 6500);
     } else {
-      io.to(userRoom).emit('chat_message', {
+      io.to(drawChannel(userRoom)).emit('chat_message', {
         sender: userName,
         avatar: userAvatar,
         text: guessText,
@@ -681,7 +854,7 @@ io.on('connection', (socket) => {
   // 快捷表情与互动弹幕
   socket.on('send_reaction', ({ emoji, text }) => {
     if (!userRoom) return;
-    io.to(userRoom).emit('reaction_popup', {
+    io.to(drawChannel(userRoom)).emit('reaction_popup', {
       sender: userName,
       avatar: userAvatar,
       emoji: emoji || '❤️',
@@ -689,14 +862,26 @@ io.on('connection', (socket) => {
     });
   });
 
-  // 添加自定义新词
-  socket.on('add_custom_word', ({ word }) => {
+  // 添加自定义新词（同步存入云端 + 本地，重启不丢）
+  socket.on('add_custom_word', async ({ word }) => {
     if (!userRoom) return;
-    const success = addCustomWord(word);
-    if (success) {
-      io.to(userRoom).emit('custom_word_added', {
+    const cleanWord = String(word || '').trim();
+    if (!cleanWord || cleanWord.length > 20) return;
+
+    const localSuccess = addCustomWord(cleanWord);
+    let cloudAdded = false;
+    try {
+      const cloudRes = await petStore.addCloudCustomWord(userRoom, cleanWord);
+      cloudAdded = cloudRes.added;
+      if (rooms[userRoom]) {
+        rooms[userRoom].cloudCustomWords = cloudRes.customWords;
+      }
+    } catch (e) {}
+
+    if (localSuccess || cloudAdded) {
+      io.to(drawChannel(userRoom)).emit('custom_word_added', {
         adder: userName,
-        word: word.trim()
+        word: cleanWord
       });
     }
   });
@@ -707,11 +892,15 @@ io.on('connection', (socket) => {
   let userGomokuAvatar = null;
 
   socket.on('gomoku_join', ({ room, name, avatar }) => {
-    userGomokuRoom = (room || 'sweet520').trim();
-    userGomokuName = (name || '对弈高手').trim();
+    const nextRoom = (room || 'sweet520').trim() || 'sweet520';
+    if (userGomokuRoom && userGomokuRoom !== nextRoom) {
+      socket.leave(gomokuChannel(userGomokuRoom));
+    }
+    userGomokuRoom = nextRoom;
+    userGomokuName = (name || '对弈高手').trim() || '对弈高手';
     userGomokuAvatar = avatar || '🐱';
 
-    socket.join(userGomokuRoom);
+    socket.join(gomokuChannel(userGomokuRoom));
 
     if (!gomokuRooms[userGomokuRoom]) {
       gomokuRooms[userGomokuRoom] = {
@@ -725,7 +914,8 @@ io.on('connection', (socket) => {
         scores: { black: 0, white: 0 },
         winner: null,
         winnerName: null,
-        winningLine: null
+        winningLine: null,
+        punishments: null
       };
     }
 
@@ -761,12 +951,20 @@ io.on('connection', (socket) => {
     }
 
     broadcastGomokuState(userGomokuRoom);
+
+    // 异步读取房间云端自定义惩罚转盘
+    petStore.getRoomMeta(userGomokuRoom).then(meta => {
+      if (gomokuRooms[userGomokuRoom] && Array.isArray(meta.gomokuPunishments)) {
+        gomokuRooms[userGomokuRoom].punishments = meta.gomokuPunishments;
+        broadcastGomokuState(userGomokuRoom);
+      }
+    }).catch(() => {});
   });
 
   socket.on('gomoku_ready', () => {
     if (!userGomokuRoom || !gomokuRooms[userGomokuRoom]) return;
     const gRoom = gomokuRooms[userGomokuRoom];
-    const player = gRoom.players.find(p => p.socketId === socket.id);
+    const player = findGomokuPlayer(gRoom, socket.id, userGomokuName);
     if (!player || player.color === 'spectator') return;
 
     player.isReady = !player.isReady;
@@ -781,7 +979,7 @@ io.on('connection', (socket) => {
       gRoom.currentTurn = 'black';
       gRoom.status = 'playing';
 
-      io.to(userGomokuRoom).emit('gomoku_game_start', {
+      io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_game_start', {
         currentTurn: gRoom.currentTurn,
         players: gRoom.players
       });
@@ -795,7 +993,7 @@ io.on('connection', (socket) => {
     const gRoom = gomokuRooms[userGomokuRoom];
     if (gRoom.status !== 'playing') return;
 
-    const player = gRoom.players.find(p => p.socketId === socket.id);
+    const player = findGomokuPlayer(gRoom, socket.id, userGomokuName);
     if (!player || player.color !== gRoom.currentTurn) return;
 
     if (row < 0 || row >= 15 || col < 0 || col >= 15) return;
@@ -815,9 +1013,7 @@ io.on('connection', (socket) => {
       gRoom.winner = gRoom.currentTurn;
       gRoom.winnerName = player.name;
       gRoom.winningLine = winResult.line;
-      gRoom.scores[gRoom.currentTurn]++;
-      player.score++;
-
+      player.score = (player.score || 0) + 1;
       gRoom.players.forEach(p => p.isReady = false);
 
       syncPetRewardIfOnline(
@@ -828,7 +1024,8 @@ io.on('connection', (socket) => {
         '五子棋对弈五连珠获胜'
       );
 
-      io.to(userGomokuRoom).emit('gomoku_game_over', {
+      broadcastGomokuState(userGomokuRoom);
+      io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_game_over', {
         winner: gRoom.winner,
         winnerName: gRoom.winnerName,
         winningLine: gRoom.winningLine,
@@ -837,7 +1034,6 @@ io.on('connection', (socket) => {
         lastMove: gRoom.lastMove,
         petRewardCoins: 35
       });
-      broadcastGomokuState(userGomokuRoom);
       return;
     }
 
@@ -848,19 +1044,19 @@ io.on('connection', (socket) => {
       gRoom.winningLine = null;
       gRoom.players.forEach(p => p.isReady = false);
 
-      io.to(userGomokuRoom).emit('gomoku_game_over', {
+      broadcastGomokuState(userGomokuRoom);
+      io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_game_over', {
         winner: 'draw',
         scores: gRoom.scores,
         board: gRoom.board,
         lastMove: gRoom.lastMove
       });
-      broadcastGomokuState(userGomokuRoom);
       return;
     }
 
     // 切换回合
     gRoom.currentTurn = (gRoom.currentTurn === 'black' ? 'white' : 'black');
-    io.to(userGomokuRoom).emit('gomoku_move_made', {
+    io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_move_made', {
       row,
       col,
       color: moveRecord.color,
@@ -875,10 +1071,10 @@ io.on('connection', (socket) => {
     const gRoom = gomokuRooms[userGomokuRoom];
     if (gRoom.status !== 'playing' || gRoom.history.length === 0) return;
 
-    const player = gRoom.players.find(p => p.socketId === socket.id);
+    const player = findGomokuPlayer(gRoom, socket.id, userGomokuName);
     if (!player) return;
 
-    const opponent = gRoom.players.find(p => p.socketId !== socket.id);
+    const opponent = gRoom.players.find(p => p.name !== player.name);
     if (!opponent) return;
 
     io.to(opponent.socketId).emit('gomoku_undo_prompt', {
@@ -891,7 +1087,10 @@ io.on('connection', (socket) => {
     const gRoom = gomokuRooms[userGomokuRoom];
     if (gRoom.status !== 'playing' || gRoom.history.length === 0) return;
 
-    const requester = gRoom.players.find(p => p.socketId !== socket.id);
+    const responder = findGomokuPlayer(gRoom, socket.id, userGomokuName);
+    const requester = responder
+      ? gRoom.players.find(p => p.name !== responder.name)
+      : gRoom.players.find(p => p.socketId !== socket.id);
     if (!requester) return;
 
     if (accepted) {
@@ -907,7 +1106,7 @@ io.on('connection', (socket) => {
         gRoom.currentTurn = requester.color;
         gRoom.lastMove = gRoom.history[gRoom.history.length - 1] || null;
 
-        io.to(userGomokuRoom).emit('gomoku_undo_success', {
+        io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_undo_success', {
           board: gRoom.board,
           history: gRoom.history,
           currentTurn: gRoom.currentTurn,
@@ -923,22 +1122,80 @@ io.on('connection', (socket) => {
     }
   });
 
+  // 申请和棋与回应
+  socket.on('gomoku_draw_request', () => {
+    if (!userGomokuRoom || !gomokuRooms[userGomokuRoom]) return;
+    const gRoom = gomokuRooms[userGomokuRoom];
+    if (gRoom.status !== 'playing') return;
+
+    const player = findGomokuPlayer(gRoom, socket.id, userGomokuName);
+    if (!player) return;
+
+    const opponent = gRoom.players.find(p => p.name !== player.name);
+    if (!opponent) return;
+
+    io.to(opponent.socketId).emit('gomoku_draw_prompt', {
+      requester: player.name
+    });
+  });
+
+  socket.on('gomoku_draw_response', ({ accepted }) => {
+    if (!userGomokuRoom || !gomokuRooms[userGomokuRoom]) return;
+    const gRoom = gomokuRooms[userGomokuRoom];
+    if (gRoom.status !== 'playing') return;
+
+    const responder = findGomokuPlayer(gRoom, socket.id, userGomokuName);
+    const requester = responder
+      ? gRoom.players.find(p => p.name !== responder.name)
+      : gRoom.players.find(p => p.socketId !== socket.id);
+    if (!requester) return;
+
+    if (accepted) {
+      gRoom.status = 'ended';
+      gRoom.winner = 'draw';
+      gRoom.winnerName = null;
+      gRoom.winningLine = null;
+      gRoom.players.forEach(p => p.isReady = false);
+
+      syncPetRewardIfOnline(
+        userGomokuRoom,
+        20,
+        responder ? responder.name : userGomokuName,
+        responder ? responder.avatar : '🤝',
+        '五子棋友好和棋'
+      );
+
+      broadcastGomokuState(userGomokuRoom);
+      io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_game_over', {
+        winner: 'draw',
+        isAgreedDraw: true,
+        scores: gRoom.scores,
+        board: gRoom.board,
+        lastMove: gRoom.lastMove,
+        petRewardCoins: 20
+      });
+    } else {
+      io.to(requester.socketId).emit('gomoku_draw_rejected', {
+        msg: '对方觉得还能再战，继续加油哦！💪'
+      });
+    }
+  });
+
   socket.on('gomoku_surrender', () => {
     if (!userGomokuRoom || !gomokuRooms[userGomokuRoom]) return;
     const gRoom = gomokuRooms[userGomokuRoom];
     if (gRoom.status !== 'playing') return;
 
-    const player = gRoom.players.find(p => p.socketId === socket.id);
+    const player = findGomokuPlayer(gRoom, socket.id, userGomokuName);
     if (!player) return;
-    const opponent = gRoom.players.find(p => p.socketId !== socket.id);
+    const opponent = gRoom.players.find(p => p.name !== player.name);
     if (!opponent) return;
 
     gRoom.status = 'ended';
     gRoom.winner = opponent.color;
     gRoom.winnerName = opponent.name;
     gRoom.winningLine = null;
-    gRoom.scores[opponent.color]++;
-    opponent.score++;
+    opponent.score = (opponent.score || 0) + 1;
     gRoom.players.forEach(p => p.isReady = false);
 
     syncPetRewardIfOnline(
@@ -949,7 +1206,8 @@ io.on('connection', (socket) => {
       '完成一局五子棋对弈'
     );
 
-    io.to(userGomokuRoom).emit('gomoku_game_over', {
+    broadcastGomokuState(userGomokuRoom);
+    io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_game_over', {
       winner: gRoom.winner,
       winnerName: gRoom.winnerName,
       surrenderedBy: player.name,
@@ -958,14 +1216,13 @@ io.on('connection', (socket) => {
       lastMove: gRoom.lastMove,
       petRewardCoins: 35
     });
-    broadcastGomokuState(userGomokuRoom);
   });
 
   socket.on('gomoku_restart', () => {
     if (!userGomokuRoom || !gomokuRooms[userGomokuRoom]) return;
     const gRoom = gomokuRooms[userGomokuRoom];
     
-    // 交换执黑执白
+    // 交换执黑执白（保留各自 player.score，broadcastGomokuState 会按新颜色自动重算双方总比分）
     if (gRoom.players.length >= 2) {
       const c0 = gRoom.players[0].color;
       gRoom.players[0].color = gRoom.players[1].color;
@@ -982,7 +1239,7 @@ io.on('connection', (socket) => {
     gRoom.status = 'playing';
     gRoom.players.forEach(p => p.isReady = true);
 
-    io.to(userGomokuRoom).emit('gomoku_game_start', {
+    io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_game_start', {
       currentTurn: gRoom.currentTurn,
       players: gRoom.players,
       msg: '🔄 棋局已重置，双方已交换黑白子！'
@@ -992,11 +1249,27 @@ io.on('connection', (socket) => {
 
   socket.on('gomoku_spin_punishment', (data) => {
     if (!userGomokuRoom) return;
-    io.to(userGomokuRoom).emit('gomoku_punishment_result', {
+    io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_punishment_result', {
       targetIndex: data.targetIndex,
       punishment: data.punishment,
       spinner: userGomokuName
     });
+  });
+
+  // 自定义五子棋惩罚转盘内容并同步云端
+  socket.on('gomoku_update_punishments', async ({ punishments }) => {
+    if (!userGomokuRoom || !gomokuRooms[userGomokuRoom]) return;
+    try {
+      const savedList = await petStore.saveGomokuPunishments(userGomokuRoom, punishments);
+      gomokuRooms[userGomokuRoom].punishments = savedList;
+      io.to(gomokuChannel(userGomokuRoom)).emit('gomoku_punishments_updated', {
+        punishments: savedList,
+        operator: userGomokuName
+      });
+      broadcastGomokuState(userGomokuRoom);
+    } catch (err) {
+      socket.emit('gomoku_error', { msg: err.message || '保存转盘内容失败' });
+    }
   });
 
   // ==================== 电子宠物（小比熊小窝）Socket 交互 ====================
@@ -1127,6 +1400,10 @@ io.on('connection', (socket) => {
       
       if (room.timerInterval) clearInterval(room.timerInterval);
       if (room.wordPickInterval) clearInterval(room.wordPickInterval);
+      if (room.nextRoundTimeout) {
+        clearTimeout(room.nextRoundTimeout);
+        room.nextRoundTimeout = null;
+      }
       room.state = 'lobby';
       room.gameStarted = false;
       room.isPaused = false;

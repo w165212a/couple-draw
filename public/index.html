@@ -21,8 +21,14 @@
       </div>
 
       <div class="nav-actions">
+        <!-- 个人资料（头像与昵称修改） -->
+        <button class="nav-pill-btn" id="openProfileBtn" title="修改我的头像和昵称">
+          <span id="profileBtnAvatar">🐱</span>
+          <span id="profileBtnName">改昵称</span>
+        </button>
+
         <!-- 画册快捷直达 -->
-        <button class="nav-pill-btn" id="openLobbyGalleryBtn" title="查看我们的画作回忆">
+        <button class="nav-pill-btn" id="openLobbyGalleryBtn" title="查看我们的云端共享画册">
           <span>📖</span>
           <span>画册</span>
         </button>
@@ -139,17 +145,60 @@
     </div>
   </div>
 
-  <!-- 3. 大厅画册预览弹窗 -->
+  <!-- 3. 大厅云端共享画册弹窗 -->
   <div class="modal-overlay" id="lobbyGalleryModal">
     <div class="modal-dialog gallery-dialog">
-      <div class="modal-title">📖 我们的画册</div>
-      <div class="modal-desc">这里永久珍藏着你们在「你画我猜」中默契通关的每一幅画作：</div>
+      <div class="modal-title">📖 我们的共享画册</div>
+      <div class="modal-desc">两人一起画过的拍立得画作永久珍藏在这里（点击卡片可查看大图）：</div>
       <div id="emptyGalleryTip" style="display:none; color:#9CA3AF; padding:20px 0; font-size:13px;">
         还没有保存的画作哦，快去游戏中画一幅吧~ 🎨
       </div>
       <div class="gallery-grid" id="lobbyGalleryGrid"></div>
       <div style="margin-top:14px;">
         <button class="modal-btn modal-btn-cancel" id="closeLobbyGalleryBtn" style="width:100%;">返回大厅</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 大厅画册大图预览弹窗 -->
+  <div class="modal-overlay" id="lobbyPreviewModal">
+    <div class="modal-dialog preview-dialog">
+      <div class="preview-header">
+        <button class="back-pill-btn" id="closeLobbyPreviewBtn">← 返回画册</button>
+        <span class="preview-word-title" id="lobbyPreviewTitle">画作详情</span>
+        <button class="delete-pill-btn" id="deleteLobbyPhotoBtn" title="删除这张画作">🗑️</button>
+      </div>
+      <div class="preview-img-box">
+        <img id="lobbyPreviewImg" src="" alt="画作大图">
+      </div>
+      <div class="preview-save-tip">📱 手机端长按图片可直接保存到系统相册</div>
+    </div>
+  </div>
+
+  <!-- 5. 修改个人头像与昵称弹窗 -->
+  <div class="modal-overlay" id="profileModal">
+    <div class="modal-dialog">
+      <div class="modal-icon">✨</div>
+      <div class="modal-title">修改我的头像与昵称</div>
+      <div class="modal-desc">修改后将在你画我猜、五子棋与小比熊小窝全局生效～</div>
+      <div class="profile-avatar-grid" id="profileAvatarGrid">
+        <button type="button" class="avatar-option active" data-avatar="🐱">🐱</button>
+        <button type="button" class="avatar-option" data-avatar="🐶">🐶</button>
+        <button type="button" class="avatar-option" data-avatar="🐰">🐰</button>
+        <button type="button" class="avatar-option" data-avatar="🐻">🐻</button>
+        <button type="button" class="avatar-option" data-avatar="🐼">🐼</button>
+        <button type="button" class="avatar-option" data-avatar="🦊">🦊</button>
+        <button type="button" class="avatar-option" data-avatar="🐨">🐨</button>
+        <button type="button" class="avatar-option" data-avatar="🐷">🐷</button>
+        <button type="button" class="avatar-option" data-avatar="🐥">🐥</button>
+        <button type="button" class="avatar-option" data-avatar="🦄">🦄</button>
+        <button type="button" class="avatar-option" data-avatar="🐸">🐸</button>
+        <button type="button" class="avatar-option" data-avatar="🐯">🐯</button>
+      </div>
+      <input type="text" class="modal-input" id="profileNameInput" placeholder="输入你的专属昵称" maxlength="12">
+      <div class="modal-btn-row">
+        <button class="modal-btn modal-btn-cancel" id="cancelProfileBtn">取消</button>
+        <button class="modal-btn modal-btn-primary" id="saveProfileBtn">保存资料</button>
       </div>
     </div>
   </div>

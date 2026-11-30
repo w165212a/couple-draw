@@ -481,6 +481,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   background: #FFF;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
@@ -578,6 +579,7 @@ html, body {
   font-size: 11px;
   cursor: pointer;
   font-weight: 500;
+  white-space: nowrap;
   transition: background 0.15s ease;
 }
 
@@ -1257,6 +1259,16 @@ html, body {
 .back-pill-btn:active {
   background: #E4E7EB;
   transform: scale(0.95);
+}
+
+.delete-pill-btn {
+  background: #FFF1F2;
+  color: #E11D48;
+  border: 1px solid #FECDD3;
+  padding: 5px 10px;
+  border-radius: 16px;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .preview-title {

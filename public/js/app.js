@@ -30,6 +30,7 @@ const reactionLayer = document.getElementById('reactionLayer');
 const toolsBar = document.getElementById('toolsBar');
 const colorDots = document.querySelectorAll('.color-dot');
 const sizeDotBtns = document.querySelectorAll('.size-dot-btn');
+const undoStrokeBtn = document.getElementById('undoStrokeBtn');
 const eraserBtn = document.getElementById('eraserBtn');
 const clearBtn = document.getElementById('clearBtn');
 
@@ -84,6 +85,7 @@ const imagePreviewModal = document.getElementById('imagePreviewModal');
 const previewModalImage = document.getElementById('previewModalImage');
 const previewTitle = document.getElementById('previewTitle');
 const closePreviewBtn = document.getElementById('closePreviewBtn');
+const deleteGalleryPhotoBtn = document.getElementById('deleteGalleryPhotoBtn');
 
 // 状态变量
 let isDrawer = false;
@@ -251,10 +253,11 @@ refreshWordsBtn.addEventListener('click', () => {
   socket.emit('refresh_candidates');
 });
 
-// 自定义题目交互
+// 自定义题目交互（展开时暂停选词倒计时，避免打字超时）
 if (customWordTriggerBtn) {
   customWordTriggerBtn.addEventListener('click', () => {
     customTopicBox.style.display = 'flex';
+    socket.emit('pause_word_pick');
     setTimeout(() => customTopicInput.focus(), 100);
   });
 }
@@ -262,6 +265,7 @@ if (customWordTriggerBtn) {
 if (cancelCustomTopicBtn) {
   cancelCustomTopicBtn.addEventListener('click', () => {
     customTopicBox.style.display = 'none';
+    socket.emit('resume_word_pick');
   });
 }
 
@@ -331,7 +335,10 @@ function executeDrawAction(action, saveToHistory = true) {
   if (action.type === 'start') {
     ctx.beginPath();
     ctx.strokeStyle = action.color;
-    ctx.lineWidth = action.size;
+    const widthUnit = Math.max(1, rect.width);
+    ctx.lineWidth = action.relativeSize
+      ? Math.max(1.5, action.relativeSize * widthUnit)
+      : action.size;
     ctx.moveTo(actualX, actualY);
   } else if (action.type === 'move') {
     ctx.lineTo(actualX, actualY);
@@ -364,15 +371,18 @@ canvas.addEventListener('pointerdown', (e) => {
   const coord = getRelativeCoord(e);
   if (isNaN(coord.x) || isNaN(coord.y)) return;
 
+  const rect = canvas.getBoundingClientRect();
   const strokeColor = isEraser ? '#FFFFFF' : currentColor;
   const strokeSize = isEraser ? Math.max(16, currentSize * 2.5) : currentSize;
+  const relativeSize = strokeSize / Math.max(1, rect.width);
 
   const action = {
     type: 'start',
     x: coord.x,
     y: coord.y,
     color: strokeColor,
-    size: strokeSize
+    size: strokeSize,
+    relativeSize
   };
 
   executeDrawAction(action);
@@ -386,15 +396,18 @@ canvas.addEventListener('pointermove', (e) => {
   const coord = getRelativeCoord(e);
   if (isNaN(coord.x) || isNaN(coord.y)) return;
 
+  const rect = canvas.getBoundingClientRect();
   const strokeColor = isEraser ? '#FFFFFF' : currentColor;
   const strokeSize = isEraser ? Math.max(16, currentSize * 2.5) : currentSize;
+  const relativeSize = strokeSize / Math.max(1, rect.width);
 
   const action = {
     type: 'move',
     x: coord.x,
     y: coord.y,
     color: strokeColor,
-    size: strokeSize
+    size: strokeSize,
+    relativeSize
   };
 
   executeDrawAction(action);
@@ -455,6 +468,13 @@ eraserBtn.addEventListener('click', () => {
   }
 });
 
+if (undoStrokeBtn) {
+  undoStrokeBtn.addEventListener('click', () => {
+    if (!isDrawer && !isPaused) return;
+    socket.emit('undo_stroke');
+  });
+}
+
 clearBtn.addEventListener('click', () => {
   if (!isDrawer && !isPaused) return;
   if (confirm('确认清空当前画布吗？')) {
@@ -512,7 +532,7 @@ quickReactions.forEach(btn => {
 function triggerReactionBubble(sender, avatar, emoji, text) {
   const bubble = document.createElement('div');
   bubble.className = 'reaction-bubble';
-  bubble.innerHTML = `<span>${avatar || '🐱'} ${emoji}</span> <span>${sender}: ${text}</span>`;
+  bubble.innerHTML = `<span>${escapeHtml(avatar || '🐱')} ${escapeHtml(emoji)}</span> <span>${escapeHtml(sender)}: ${escapeHtml(text)}</span>`;
 
   const randomOffset = 35 + Math.random() * 30;
   bubble.style.left = `${randomOffset}%`;
@@ -542,8 +562,11 @@ submitWordBtn.addEventListener('click', () => {
   wordModal.style.display = 'none';
 });
 
-// 8. 恋爱画册与大图预览（带返回画册功能）
-function saveCardToGallery(cardDataUrl, word, dateStr) {
+// 8. 云端共享画册与大图预览（带返回画册 & 删除单张功能）
+let activePreviewGalleryItem = null;
+
+function saveCardToGallery(cardDataUrl, word, dateStr, drawer, guesser) {
+  // 本地兜底保留
   try {
     let gallery = JSON.parse(localStorage.getItem('couple_draw_gallery') || '[]');
     gallery.unshift({
@@ -551,35 +574,79 @@ function saveCardToGallery(cardDataUrl, word, dateStr) {
       word: word,
       date: dateStr
     });
-    if (gallery.length > 50) gallery = gallery.slice(0, 50);
+    if (gallery.length > 30) gallery = gallery.slice(0, 30);
     localStorage.setItem('couple_draw_gallery', JSON.stringify(gallery));
   } catch (e) {
     console.warn('本地相册存储失败:', e);
+  }
+
+  // 为防止双人重复上传同一幅画，仅由当前画手端负责同步到云端共享画册
+  if (isDrawer) {
+    fetch('/api/gallery', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        room: roomName,
+        img: cardDataUrl,
+        word,
+        date: dateStr,
+        drawer,
+        guesser
+      })
+    }).catch((err) => {
+      console.warn('云端画册同步失败:', err);
+    });
   }
 }
 
 openGalleryBtn.addEventListener('click', renderGallery);
 closeGalleryBtn.addEventListener('click', () => galleryModal.style.display = 'none');
 
-function renderGallery() {
-  galleryGrid.innerHTML = '';
-  const gallery = JSON.parse(localStorage.getItem('couple_draw_gallery') || '[]');
+async function renderGallery() {
+  galleryGrid.innerHTML = '<div class="gallery-empty">正在读取共享画册...</div>';
+  galleryModal.style.display = 'flex';
 
-  if (gallery.length === 0) {
+  let cloudItems = [];
+  try {
+    const resp = await fetch(`/api/gallery?room=${encodeURIComponent(roomName)}`);
+    const data = await resp.json();
+    if (data && data.ok && Array.isArray(data.items)) {
+      cloudItems = data.items.map(it => ({ ...it, source: 'cloud' }));
+    }
+  } catch (e) {}
+
+  let localItems = [];
+  try {
+    const rawLocal = JSON.parse(localStorage.getItem('couple_draw_gallery') || '[]');
+    localItems = rawLocal.map((it, idx) => ({ ...it, source: 'local', localIndex: idx }));
+  } catch (e) {}
+
+  const seen = new Set(cloudItems.map(it => `${it.word}::${(it.img || '').slice(0, 80)}`));
+  const merged = [...cloudItems];
+  for (const loc of localItems) {
+    const k = `${loc.word}::${(loc.img || '').slice(0, 80)}`;
+    if (loc.img && !seen.has(k)) {
+      seen.add(k);
+      merged.push(loc);
+    }
+  }
+
+  galleryGrid.innerHTML = '';
+  if (merged.length === 0) {
     galleryGrid.innerHTML = `<div class="gallery-empty">还没有画作记录哦，快和宝贝猜对一局来解锁第一幅画吧！💕</div>`;
     clearGalleryBtn.style.display = 'none';
   } else {
-    clearGalleryBtn.style.display = 'block';
-    gallery.forEach((item) => {
+    clearGalleryBtn.style.display = localItems.length > 0 ? 'block' : 'none';
+    merged.forEach((item) => {
       const cardEl = document.createElement('div');
       cardEl.className = 'gallery-item';
       cardEl.innerHTML = `
-        <img src="${item.img}" alt="${item.word}">
+        <img src="${item.img}" alt="${escapeHtml(item.word)}">
         <span class="gallery-item-title">“${escapeHtml(item.word)}”</span>
-        <span class="gallery-item-date">${escapeHtml(item.date)}</span>
+        <span class="gallery-item-date">${escapeHtml(item.date || '')}</span>
       `;
-      // 点击缩略图：打开专属大图预览弹窗（带一键返回画册按钮）
       cardEl.addEventListener('click', () => {
+        activePreviewGalleryItem = item;
         previewModalImage.src = item.img;
         previewTitle.innerText = `“${item.word}”`;
         imagePreviewModal.style.display = 'flex';
@@ -587,15 +654,39 @@ function renderGallery() {
       galleryGrid.appendChild(cardEl);
     });
   }
-  galleryModal.style.display = 'flex';
 }
 
 closePreviewBtn.addEventListener('click', () => {
   imagePreviewModal.style.display = 'none';
 });
 
+if (deleteGalleryPhotoBtn) {
+  deleteGalleryPhotoBtn.addEventListener('click', async () => {
+    if (!activePreviewGalleryItem) return;
+    if (!confirm('确认从画册中删除这幅画作吗？')) return;
+
+    if (activePreviewGalleryItem.source === 'cloud' && activePreviewGalleryItem.id) {
+      try {
+        await fetch(`/api/gallery/${encodeURIComponent(activePreviewGalleryItem.id)}?room=${encodeURIComponent(roomName)}`, {
+          method: 'DELETE'
+        });
+      } catch (e) {}
+    } else if (typeof activePreviewGalleryItem.localIndex === 'number') {
+      try {
+        const localList = JSON.parse(localStorage.getItem('couple_draw_gallery') || '[]');
+        localList.splice(activePreviewGalleryItem.localIndex, 1);
+        localStorage.setItem('couple_draw_gallery', JSON.stringify(localList));
+      } catch (e) {}
+    }
+
+    imagePreviewModal.style.display = 'none';
+    showToast('🗑️ 已删除该幅画作');
+    renderGallery();
+  });
+}
+
 clearGalleryBtn.addEventListener('click', () => {
-  if (confirm('确认清空你手机上的画册记录吗？（已保存至相册的图片不受影响）')) {
+  if (confirm('确认清空本机旧缓存画册记录吗？（云端共享画册不受影响）')) {
     localStorage.removeItem('couple_draw_gallery');
     renderGallery();
   }
@@ -655,10 +746,10 @@ function generatePolaroidMemoryCard(word, hint1, hint2, drawer, drawerAvatar, gu
   c.fillText('💕 默契猜画印章 💕', 10, 26);
   c.restore();
 
-  const dataUrl = card.toDataURL('image/png');
+  const dataUrl = card.toDataURL('image/jpeg', 0.78);
   polaroidImage.src = dataUrl;
 
-  saveCardToGallery(dataUrl, word, dateStr);
+  saveCardToGallery(dataUrl, word, dateStr, drawer, guesser);
 
   resetRoleChoiceUI();
   victoryModal.style.display = 'flex';
@@ -756,6 +847,16 @@ socket.on('guesser_waiting_pick', ({ drawerName, drawerAvatar, duration }) => {
 socket.on('word_pick_tick', ({ seconds }) => {
   selectTimerBadge.innerText = `⏱️ ${seconds}s`;
   guesserWaitTimer.innerText = `⏱️ ${seconds}s`;
+});
+
+socket.on('word_pick_paused', ({ paused, seconds }) => {
+  if (paused) {
+    selectTimerBadge.innerText = '⏸️ 自己出题中';
+    guesserWaitTimer.innerText = '✍️ 对方正在自己出题...';
+  } else {
+    selectTimerBadge.innerText = `⏱️ ${seconds}s`;
+    guesserWaitTimer.innerText = `⏱️ ${seconds}s`;
+  }
 });
 
 socket.on('round_start', (data) => {

@@ -9,18 +9,93 @@ document.addEventListener('DOMContentLoaded', () => {
     return;
   }
 
-  // 2. 房间跳转逻辑
+  // 2. 个人头像与昵称修改
+  initProfileModal();
+
+  // 3. 房间跳转逻辑
   initRoomNavigation();
 
-  // 3. 筹备中卡片弹窗
+  // 4. 筹备中卡片弹窗
   initUpcomingCards();
 
-  // 4. 大厅画册弹窗
+  // 5. 大厅云端共享画册弹窗
   initGalleryModal();
 
-  // 5. 随机情侣每日甜甜寄语
+  // 6. 随机情侣每日甜甜寄语
   initDailyQuote();
 });
+
+// 修改全局个人头像与昵称
+function initProfileModal() {
+  const openProfileBtn = document.getElementById('openProfileBtn');
+  const profileBtnAvatar = document.getElementById('profileBtnAvatar');
+  const profileBtnName = document.getElementById('profileBtnName');
+  const profileModal = document.getElementById('profileModal');
+  const profileAvatarGrid = document.getElementById('profileAvatarGrid');
+  const profileNameInput = document.getElementById('profileNameInput');
+  const cancelProfileBtn = document.getElementById('cancelProfileBtn');
+  const saveProfileBtn = document.getElementById('saveProfileBtn');
+
+  if (!openProfileBtn || !profileModal) return;
+
+  let currentAvatar = localStorage.getItem('couple_player_avatar') || '🐱';
+
+  function refreshHeaderBadge() {
+    const savedName = localStorage.getItem('couple_player_name') || '';
+    const savedAvatar = localStorage.getItem('couple_player_avatar') || '🐱';
+    currentAvatar = savedAvatar;
+    if (profileBtnAvatar) profileBtnAvatar.textContent = savedAvatar;
+    if (profileBtnName) profileBtnName.textContent = savedName || '改昵称';
+  }
+  refreshHeaderBadge();
+
+  const avatarButtons = profileAvatarGrid ? profileAvatarGrid.querySelectorAll('.avatar-option') : [];
+  function syncAvatarActive() {
+    avatarButtons.forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-avatar') === currentAvatar);
+    });
+  }
+
+  avatarButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentAvatar = btn.getAttribute('data-avatar') || '🐱';
+      syncAvatarActive();
+    });
+  });
+
+  openProfileBtn.addEventListener('click', () => {
+    currentAvatar = localStorage.getItem('couple_player_avatar') || '🐱';
+    profileNameInput.value = localStorage.getItem('couple_player_name') || '';
+    syncAvatarActive();
+    profileModal.style.display = 'flex';
+    setTimeout(() => profileNameInput.focus(), 100);
+  });
+
+  cancelProfileBtn.addEventListener('click', () => {
+    profileModal.style.display = 'none';
+  });
+
+  saveProfileBtn.addEventListener('click', () => {
+    const nameVal = profileNameInput.value.trim();
+    if (!nameVal) {
+      alert('请输入你的昵称哦~');
+      return;
+    }
+    localStorage.setItem('couple_player_name', nameVal);
+    localStorage.setItem('couple_player_avatar', currentAvatar);
+    refreshHeaderBadge();
+    profileModal.style.display = 'none';
+    showHomeToast(`✨ 已更新资料为 ${currentAvatar} ${nameVal}`);
+  });
+
+  profileNameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveProfileBtn.click();
+  });
+
+  profileModal.addEventListener('click', (e) => {
+    if (e.target === profileModal) profileModal.style.display = 'none';
+  });
+}
 
 // 房间快捷进入与自定义
 function initRoomNavigation() {
@@ -148,7 +223,7 @@ function initUpcomingCards() {
   }
 }
 
-// 大厅画册预览（读取 IndexedDB 画作）
+// 大厅云端共享画册预览（优先读取 Supabase 云端画册，兼容老本地缓存）
 function initGalleryModal() {
   const openLobbyGalleryBtn = document.getElementById('openLobbyGalleryBtn');
   const lobbyGalleryModal = document.getElementById('lobbyGalleryModal');
@@ -156,7 +231,15 @@ function initGalleryModal() {
   const lobbyGalleryGrid = document.getElementById('lobbyGalleryGrid');
   const emptyGalleryTip = document.getElementById('emptyGalleryTip');
 
+  const lobbyPreviewModal = document.getElementById('lobbyPreviewModal');
+  const closeLobbyPreviewBtn = document.getElementById('closeLobbyPreviewBtn');
+  const deleteLobbyPhotoBtn = document.getElementById('deleteLobbyPhotoBtn');
+  const lobbyPreviewImg = document.getElementById('lobbyPreviewImg');
+  const lobbyPreviewTitle = document.getElementById('lobbyPreviewTitle');
+
   if (!openLobbyGalleryBtn || !lobbyGalleryModal) return;
+
+  let currentPreviewItem = null;
 
   openLobbyGalleryBtn.addEventListener('click', () => {
     loadLobbyGallery();
@@ -171,45 +254,114 @@ function initGalleryModal() {
     if (e.target === lobbyGalleryModal) lobbyGalleryModal.style.display = 'none';
   });
 
-  function loadLobbyGallery() {
-    lobbyGalleryGrid.innerHTML = '';
-    
-    // 打开 IndexedDB
-    const req = indexedDB.open('CoupleDrawDB', 1);
-    req.onsuccess = (e) => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains('paintings')) {
-        showEmpty();
-        return;
-      }
-      const tx = db.transaction('paintings', 'readonly');
-      const store = tx.objectStore('paintings');
-      const getAllReq = store.getAll();
-      getAllReq.onsuccess = () => {
-        const list = getAllReq.result || [];
-        if (list.length === 0) {
-          showEmpty();
-        } else {
-          if (emptyGalleryTip) emptyGalleryTip.style.display = 'none';
-          list.sort((a, b) => b.id - a.id).forEach(item => {
-            const card = document.createElement('div');
-            card.className = 'polaroid-card';
-            card.innerHTML = `
-              <img src="${item.dataUrl}" alt="${item.word}">
-              <div class="word-title">《${item.word}》</div>
-              <div style="font-size:10px; color:#9CA3AF; margin-top:2px;">${item.date}</div>
-            `;
-            lobbyGalleryGrid.appendChild(card);
-          });
-        }
-      };
-    };
-    req.onerror = () => showEmpty();
-
-    function showEmpty() {
-      if (emptyGalleryTip) emptyGalleryTip.style.display = 'block';
-    }
+  if (closeLobbyPreviewBtn && lobbyPreviewModal) {
+    closeLobbyPreviewBtn.addEventListener('click', () => {
+      lobbyPreviewModal.style.display = 'none';
+    });
+    lobbyPreviewModal.addEventListener('click', (e) => {
+      if (e.target === lobbyPreviewModal) lobbyPreviewModal.style.display = 'none';
+    });
   }
+
+  if (deleteLobbyPhotoBtn) {
+    deleteLobbyPhotoBtn.addEventListener('click', async () => {
+      if (!currentPreviewItem) return;
+      if (!confirm('确定从共享画册中删除这幅画作吗？')) return;
+
+      if (currentPreviewItem.source === 'cloud' && currentPreviewItem.id) {
+        try {
+          await fetch(`/api/gallery/${encodeURIComponent(currentPreviewItem.id)}?room=sweet520`, {
+            method: 'DELETE'
+          });
+        } catch (err) {}
+      } else if (typeof currentPreviewItem.localIndex === 'number') {
+        try {
+          const localList = JSON.parse(localStorage.getItem('couple_draw_gallery') || '[]');
+          localList.splice(currentPreviewItem.localIndex, 1);
+          localStorage.setItem('couple_draw_gallery', JSON.stringify(localList));
+        } catch (e) {}
+      }
+
+      lobbyPreviewModal.style.display = 'none';
+      showHomeToast('🗑️ 已删除该幅画作');
+      loadLobbyGallery();
+    });
+  }
+
+  async function loadLobbyGallery() {
+    lobbyGalleryGrid.innerHTML = '<div style="grid-column:1/-1; color:#9CA3AF; padding:18px 0; font-size:13px;">正在打开共享画册...</div>';
+    if (emptyGalleryTip) emptyGalleryTip.style.display = 'none';
+
+    let cloudItems = [];
+    try {
+      const resp = await fetch('/api/gallery?room=sweet520');
+      const data = await resp.json();
+      if (data && data.ok && Array.isArray(data.items)) {
+        cloudItems = data.items.map(it => ({ ...it, source: 'cloud' }));
+      }
+    } catch (e) {}
+
+    let localItems = [];
+    try {
+      const rawLocal = JSON.parse(localStorage.getItem('couple_draw_gallery') || '[]');
+      localItems = rawLocal.map((it, idx) => ({ ...it, source: 'local', localIndex: idx }));
+    } catch (e) {}
+
+    // 合并云端 + 本地未上云旧画作（按前80字符+词去重）
+    const seenKeys = new Set(cloudItems.map(it => `${it.word}::${(it.img || '').slice(0, 80)}`));
+    const merged = [...cloudItems];
+    for (const loc of localItems) {
+      const key = `${loc.word}::${(loc.img || '').slice(0, 80)}`;
+      if (loc.img && !seenKeys.has(key)) {
+        seenKeys.add(key);
+        merged.push(loc);
+      }
+    }
+
+    lobbyGalleryGrid.innerHTML = '';
+    if (merged.length === 0) {
+      if (emptyGalleryTip) emptyGalleryTip.style.display = 'block';
+      return;
+    }
+
+    merged.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'polaroid-card';
+      card.innerHTML = `
+        <img src="${item.img}" alt="${escapeHtml(item.word)}">
+        <div class="word-title">《${escapeHtml(item.word)}》</div>
+        <div style="font-size:10px; color:#9CA3AF; margin-top:2px;">${escapeHtml(item.date || '')}</div>
+      `;
+      card.addEventListener('click', () => {
+        currentPreviewItem = item;
+        if (lobbyPreviewImg) lobbyPreviewImg.src = item.img;
+        if (lobbyPreviewTitle) lobbyPreviewTitle.textContent = `《${item.word}》`;
+        if (lobbyPreviewModal) lobbyPreviewModal.style.display = 'flex';
+      });
+      lobbyGalleryGrid.appendChild(card);
+    });
+  }
+}
+
+function showHomeToast(msg) {
+  const toast = document.createElement('div');
+  toast.className = 'home-toast';
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 2400);
+}
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"'`=/]/g, (s) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+    '/': '&#x2F;',
+    '`': '&#x60;',
+    '=': '&#x3D;'
+  }[s]));
 }
 
 // 随机每日温馨情话
