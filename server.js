@@ -416,6 +416,7 @@ io.on('connection', (socket) => {
         wordPickInterval: null,
         wordPickPaused: false,
         nextRoundTimeout: null,
+        disconnectGraceTimer: null,
         roundStartTime: 0,
         drawHistory: []
       };
@@ -435,12 +436,24 @@ io.on('connection', (socket) => {
     if (existingIndex !== -1) {
       currentRoom.players[existingIndex].socketId = socket.id;
       currentRoom.players[existingIndex].avatar = userAvatar;
+      currentRoom.players[existingIndex].online = true;
       console.log(`[${userRoom}] 玩家重连并更新 Socket: ${userName} -> ${socket.id}`);
+
+      if (
+        currentRoom.disconnectGraceTimer &&
+        currentRoom.players.length >= 2 &&
+        currentRoom.players.every(p => p.online !== false)
+      ) {
+        clearTimeout(currentRoom.disconnectGraceTimer);
+        currentRoom.disconnectGraceTimer = null;
+        io.to(drawChannel(userRoom)).emit('partner_reconnected', { name: userName });
+      }
     } else {
       const newPlayer = {
         socketId: socket.id,
         name: userName,
         avatar: userAvatar,
+        online: true,
         isReady: false,
         score: 0,
         preferredRole: null
@@ -454,7 +467,7 @@ io.on('connection', (socket) => {
 
     broadcastRoomInfo(userRoom);
 
-    // 如果中途重连，立即补发当前画板完整历史
+    // 如果中途重连，立即补发当前阶段完整状态
     if (currentRoom.state === 'playing') {
       socket.emit('sync_canvas', currentRoom.drawHistory);
       const isDrawer = currentRoom.players[currentRoom.currentDrawerIndex]?.name === userName;
@@ -465,9 +478,32 @@ io.on('connection', (socket) => {
           wordLength: currentRoom.currentWordObj.word.length,
           hint1: currentRoom.hint1Revealed ? currentRoom.currentWordObj.hint1 : null,
           hint2: currentRoom.hint2Revealed ? currentRoom.currentWordObj.hint2 : null,
+          hint1Revealed: !!currentRoom.hint1Revealed,
+          hint2Revealed: !!currentRoom.hint2Revealed,
           drawerName: currentRoom.players[currentRoom.currentDrawerIndex]?.name,
           remainingSeconds: currentRoom.timerSeconds,
           isPaused: currentRoom.isPaused
+        });
+      }
+    } else if (currentRoom.state === 'selecting_word' && currentRoom.players.length >= 2) {
+      const drawer = currentRoom.players[currentRoom.currentDrawerIndex];
+      const isDrawer = drawer && drawer.name === userName;
+      if (isDrawer) {
+        socket.emit('pick_word_turn', {
+          candidates: currentRoom.candidateWords,
+          duration: currentRoom.wordPickSeconds
+        });
+      } else {
+        socket.emit('guesser_waiting_pick', {
+          drawerName: drawer ? drawer.name : '画手',
+          drawerAvatar: drawer ? drawer.avatar : '🎨',
+          duration: currentRoom.wordPickSeconds
+        });
+      }
+      if (currentRoom.wordPickPaused) {
+        socket.emit('word_pick_paused', {
+          paused: true,
+          seconds: currentRoom.wordPickSeconds
         });
       }
     }
@@ -1396,31 +1432,71 @@ io.on('connection', (socket) => {
     console.log(`玩家离开: ${userName || userGomokuName || userPetName || socket.id}`);
     if (userRoom && rooms[userRoom]) {
       const room = rooms[userRoom];
-      room.players = room.players.filter(p => p.socketId !== socket.id);
-      
-      if (room.timerInterval) clearInterval(room.timerInterval);
-      if (room.wordPickInterval) clearInterval(room.wordPickInterval);
-      if (room.nextRoundTimeout) {
-        clearTimeout(room.nextRoundTimeout);
-        room.nextRoundTimeout = null;
-      }
-      room.state = 'lobby';
-      room.gameStarted = false;
-      room.isPaused = false;
+      const leaver = room.players.find(p => p.socketId === socket.id);
 
-      broadcastRoomInfo(userRoom);
+      // 如果该 socket.id 已被新连接替换（切后台/切网重连后旧连接延迟断开），绝不能误杀当前对局
+      if (leaver) {
+        if (room.state === 'lobby') {
+          room.players = room.players.filter(p => p.socketId !== socket.id);
+          room.players.forEach(p => { p.isReady = false; });
+          broadcastRoomInfo(userRoom);
+          if (room.players.length === 0) {
+            delete rooms[userRoom];
+          }
+        } else {
+          leaver.online = false;
+          if (room.players.every(p => p.online === false)) {
+            if (room.timerInterval) clearInterval(room.timerInterval);
+            if (room.wordPickInterval) clearInterval(room.wordPickInterval);
+            if (room.nextRoundTimeout) clearTimeout(room.nextRoundTimeout);
+            if (room.disconnectGraceTimer) clearTimeout(room.disconnectGraceTimer);
+            delete rooms[userRoom];
+          } else {
+            io.to(drawChannel(userRoom)).emit('partner_disconnected_temp', {
+              name: leaver.name,
+              graceSeconds: 20
+            });
+            if (room.disconnectGraceTimer) clearTimeout(room.disconnectGraceTimer);
+            const disconnectedRoom = userRoom;
+            const leaverName = leaver.name;
+            room.disconnectGraceTimer = setTimeout(() => {
+              const cur = rooms[disconnectedRoom];
+              if (!cur) return;
+              cur.disconnectGraceTimer = null;
+              if (cur.players.every(p => p.online !== false)) return;
 
-      if (room.players.length === 0) {
-        delete rooms[userRoom];
+              cur.players = cur.players.filter(p => p.online !== false);
+              if (cur.timerInterval) { clearInterval(cur.timerInterval); cur.timerInterval = null; }
+              if (cur.wordPickInterval) { clearInterval(cur.wordPickInterval); cur.wordPickInterval = null; }
+              if (cur.nextRoundTimeout) { clearTimeout(cur.nextRoundTimeout); cur.nextRoundTimeout = null; }
+              cur.state = 'lobby';
+              cur.gameStarted = false;
+              cur.isPaused = false;
+              cur.wordPickPaused = false;
+              cur.players.forEach(p => { p.isReady = false; });
+
+              io.to(drawChannel(disconnectedRoom)).emit('room_reset_lobby', {
+                reason: `${leaverName} 暂时离开了房间，已回到准备大厅`
+              });
+              broadcastRoomInfo(disconnectedRoom);
+
+              if (cur.players.length === 0) {
+                delete rooms[disconnectedRoom];
+              }
+            }, 20000);
+          }
+        }
       }
     }
 
     if (userGomokuRoom && gomokuRooms[userGomokuRoom]) {
       const gRoom = gomokuRooms[userGomokuRoom];
-      gRoom.players = gRoom.players.filter(p => p.socketId !== socket.id);
-      broadcastGomokuState(userGomokuRoom);
-      if (gRoom.players.length === 0) {
-        delete gomokuRooms[userGomokuRoom];
+      if (gRoom.players.some(p => p.socketId === socket.id)) {
+        gRoom.players = gRoom.players.filter(p => p.socketId !== socket.id);
+        broadcastGomokuState(userGomokuRoom);
+        if (gRoom.players.length === 0) {
+          delete gomokuRooms[userGomokuRoom];
+        }
       }
     }
 

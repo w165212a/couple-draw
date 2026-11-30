@@ -102,6 +102,7 @@ let isMyReady = false;
 let isGameActive = false;
 
 let currentWord = '';
+let currentWordLength = 0;
 let currentHint1 = '';
 let currentHint2 = '';
 let countdownInterval = null;
@@ -136,13 +137,35 @@ function initPlayerAndRoom() {
   }
 }
 
-// 自动重连高容错支持
+// 自动重连高容错与断线提示
 socket.on('connect', () => {
   console.log('Socket 已连接:', socket.id);
   if (playerName) {
     joinGame();
   }
 });
+
+socket.on('disconnect', () => {
+  statusIndicator.classList.remove('connected');
+  statusText.innerText = '网络重连中...';
+  showToast('⚠️ 网络波动，正在自动重连...');
+});
+
+socket.on('connect_error', () => {
+  statusIndicator.classList.remove('connected');
+  statusText.innerText = '网络重连中...';
+});
+
+function closeRoundModals() {
+  if (wordSelectModal) wordSelectModal.style.display = 'none';
+  if (guesserWaitingModal) guesserWaitingModal.style.display = 'none';
+  if (victoryModal) victoryModal.style.display = 'none';
+  if (customTopicBox) customTopicBox.style.display = 'none';
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+    countdownInterval = null;
+  }
+}
 
 function setupAvatarGridUI() {
   const avatarButtons = avatarGrid.querySelectorAll('.avatar-btn');
@@ -223,8 +246,9 @@ socket.on('pause_status_changed', (data) => {
       topicWord.innerText = `请画: 【 ${currentWord} 】`;
       toolsBar.classList.remove('disabled');
     } else {
-      const blanks = Array(currentWord.length).fill(' _ ').join('');
-      topicWord.innerText = `题目(${currentWord.length}字): ${blanks}`;
+      const len = currentWordLength || currentWord.length || 2;
+      const blanks = Array(len).fill(' _ ').join('');
+      topicWord.innerText = `题目(${len}字): ${blanks}`;
       toolsBar.classList.add('disabled');
     }
     showToast(`▶️ ${data.operator} 恢复了游戏！`);
@@ -805,6 +829,8 @@ socket.on('room_info', ({ players, playerCount, state, gameStarted }) => {
   }
 
   if (playerCount < 2) {
+    closeRoundModals();
+    isPaused = false;
     statusIndicator.classList.remove('connected');
     statusText.innerText = '等待宝贝连线...💕';
     roleBadge.innerText = '等待中';
@@ -819,9 +845,89 @@ socket.on('room_info', ({ players, playerCount, state, gameStarted }) => {
     readyActionBtn.disabled = false;
 
     if (state === 'lobby' && !isGameActive) {
+      closeRoundModals();
+      isPaused = false;
       topicWord.innerText = '点击右侧【我准备好了】即可开启全自动轮换！';
     }
   }
+});
+
+socket.on('partner_disconnected_temp', ({ name, graceSeconds }) => {
+  showToast(`⚠️ ${name || '对方'} 网络波动，等待 ${graceSeconds || 20}s 自动重连...`);
+});
+
+socket.on('partner_reconnected', ({ name }) => {
+  showToast(`💕 ${name || '对方'} 已重新连线回来啦！`);
+});
+
+socket.on('room_reset_lobby', ({ reason }) => {
+  closeRoundModals();
+  isPaused = false;
+  pauseBtn.style.display = 'none';
+  if (reason) showToast(reason);
+});
+
+socket.on('rejoin_round', (data) => {
+  closeRoundModals();
+
+  isDrawer = !!data.isDrawer;
+  isPaused = !!data.isPaused;
+  currentWordLength = data.isDrawer ? (data.word || '').length : (data.wordLength || 0);
+  currentHint1 = data.hint1 || '';
+  currentHint2 = data.hint2 || '';
+
+  pauseBtn.style.display = 'inline-flex';
+  if (isPaused) {
+    pauseBtn.innerHTML = '▶️ 继续';
+    pauseBtn.classList.add('paused');
+  } else {
+    pauseBtn.innerHTML = '⏸️ 暂停';
+    pauseBtn.classList.remove('paused');
+  }
+
+  timerText.innerText = data.remainingSeconds != null ? data.remainingSeconds : '--';
+  hintContainer.style.display = 'flex';
+
+  if (isDrawer) {
+    roleBadge.innerText = '我是画手';
+    roleBadge.style.background = '#FF6B81';
+    currentWord = data.word || '';
+    topicWord.innerText = isPaused ? '⏸️ 游戏已暂停：双人自由涂鸦开启 💕' : `请画: 【 ${currentWord} 】`;
+    toolsBar.classList.remove('disabled');
+    guessInput.disabled = true;
+    guessInput.placeholder = '你正在作画，等待对方猜词...';
+    sendBtn.disabled = true;
+
+    hintContainer.innerHTML = `
+      <span class="hint-badge level-1">线索①：${escapeHtml(data.hint1 || '进行中')}</span>
+      <span class="hint-badge level-2">线索②：${escapeHtml(data.hint2 || '进行中')}</span>
+    `;
+  } else {
+    roleBadge.innerText = '我是猜题人';
+    roleBadge.style.background = '#1E90FF';
+    const blanks = Array(currentWordLength).fill(' _ ').join('');
+    topicWord.innerText = isPaused ? '⏸️ 游戏已暂停：双人自由涂鸦开启 💕' : `题目(${currentWordLength}字): ${blanks}`;
+    toolsBar.classList.toggle('disabled', !isPaused);
+    guessInput.disabled = false;
+    guessInput.placeholder = '输入你猜的词汇，回车发送...';
+    sendBtn.disabled = false;
+
+    if (data.hint2Revealed && data.hint2) {
+      hintContainer.innerHTML = `
+        <span class="hint-badge level-1">💡 提示①：${escapeHtml(data.hint1 || '')}</span>
+        <span class="hint-badge level-2">💡 提示②：${escapeHtml(data.hint2)}</span>
+      `;
+    } else if (data.hint1Revealed && data.hint1) {
+      hintContainer.innerHTML = `
+        <span class="hint-badge level-1">💡 提示①：${escapeHtml(data.hint1)}</span>
+        <span class="hint-next-tip">(30s后解锁线索②)</span>
+      `;
+    } else {
+      hintContainer.innerHTML = `<span class="hint-placeholder" id="hintPlaceholder">💡 进阶提示：开局30秒后解锁线索①...</span>`;
+    }
+  }
+
+  showToast('🔄 已自动恢复当前画局！');
 });
 
 socket.on('pick_word_turn', ({ candidates, duration }) => {
@@ -867,6 +973,7 @@ socket.on('round_start', (data) => {
 
   isDrawer = data.isDrawer;
   isPaused = false;
+  currentWordLength = data.isDrawer ? (data.word || '').length : (data.wordLength || 0);
   drawHistory = [];
   setupCanvas();
 
