@@ -171,15 +171,8 @@
             <div class="pet-ground-shadow"></div>
 
             <div class="pet-actor-inner">
-              <!-- 8 组预加载吉卜力水彩高清透明姿态 -->
-              <img class="pet-sprite is-active" data-pose="idle" src="/images/pet/pet_idle.png" alt="乖巧待机的小比熊" draggable="false">
-              <img class="pet-sprite" data-pose="pat" src="/images/pet/pet_pat.png" alt="开心撒娇的小比熊" draggable="false">
-              <img class="pet-sprite" data-pose="play" src="/images/pet/pet_play.png" alt="活泼跳跃的小比熊" draggable="false">
-              <img class="pet-sprite" data-pose="eat" src="/images/pet/pet_eat.png" alt="大口干饭的小比熊" draggable="false">
-              <img class="pet-sprite" data-pose="bath" src="/images/pet/pet_bath.png" alt="泡泡洗澡的小比熊" draggable="false">
-              <img class="pet-sprite" data-pose="sleep" src="/images/pet/pet_sleep.png" alt="香甜午睡的小比熊" draggable="false">
-              <img class="pet-sprite" data-pose="sad" src="/images/pet/pet_sad.png" alt="求抱抱的小比熊" draggable="false">
-              <img class="pet-sprite" data-pose="walk" src="/images/pet/pet_walk.png" alt="开心散步的小比熊" draggable="false">
+              <!-- 主立绘单图承载（全套姿态由 JS 内存预解码后无缝切换，避免 WebKit 多图层/滤镜裁剪） -->
+              <img class="pet-sprite is-active" id="petMainSprite" src="/images/pet/pet_idle.png" alt="小比熊" loading="eager" decoding="sync" draggable="false">
 
               <!-- 可换装手绘饰品叠加层（兼容商店装备，动态大动作时自动避让隐藏） -->
               <div class="pet-acc-layer">

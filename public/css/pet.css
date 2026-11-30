@@ -252,7 +252,7 @@ body.theme-night .bg-overlay-layer {
   padding: 12px 14px;
   box-shadow: 0 12px 32px rgba(120, 80, 44, 0.12);
   overflow: hidden;
-  min-height: 335px;
+  min-height: 350px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -549,11 +549,11 @@ body.theme-night .dust-mote {
   position: relative;
   width: 100%;
   flex: 1;
-  min-height: 225px;
+  min-height: 215px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 6px;
+  padding-bottom: 10px;
   z-index: 4;
   cursor: pointer;
 }
@@ -575,13 +575,13 @@ body.theme-night .dust-mote {
 /* 角色位置容器（管理自主左右散步位移 & 朝向翻转，不与内部关键帧动画冲突） */
 .pet-actor {
   position: absolute;
-  bottom: 24px;
+  bottom: 26px;
   left: 50%;
-  width: 196px;
-  height: 196px;
+  width: clamp(160px, 46vw, 196px);
+  height: clamp(160px, 46vw, 196px);
   --pet-x: 0px;
   --pet-flip: 1;
-  transform: translateX(calc(-50% + var(--pet-x))) scaleX(var(--pet-flip));
+  transform: translate3d(calc(-50% + var(--pet-x)), 0, 0) scaleX(var(--pet-flip));
   transition: transform 1.45s cubic-bezier(0.45, 0.05, 0.55, 0.95);
   z-index: 2;
   pointer-events: auto;
@@ -592,10 +592,10 @@ body.theme-night .dust-mote {
   bottom: 2px;
   left: 50%;
   transform: translateX(-50%);
-  width: 128px;
-  height: 22px;
+  width: 132px;
+  height: 24px;
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(94, 58, 28, 0.28) 0%, rgba(94, 58, 28, 0) 74%);
+  background: radial-gradient(ellipse at center, rgba(94, 58, 28, 0.34) 0%, rgba(94, 58, 28, 0) 74%);
   transition: transform 0.35s ease, opacity 0.35s ease;
   pointer-events: none;
 }
@@ -605,6 +605,7 @@ body.theme-night .dust-mote {
   width: 100%;
   height: 100%;
   transform-origin: center bottom;
+  will-change: transform;
   animation: ghibliBreathe 3.2s ease-in-out infinite;
 }
 
@@ -615,16 +616,9 @@ body.theme-night .dust-mote {
   height: 100%;
   object-fit: contain;
   object-position: center bottom;
-  opacity: 0;
-  transform: scale(0.96);
-  transition: opacity 0.24s ease, transform 0.24s ease;
+  display: block;
   pointer-events: none;
-  filter: drop-shadow(0 5px 10px rgba(92, 60, 32, 0.14));
-}
-
-.pet-sprite.is-active {
-  opacity: 1;
-  transform: scale(1);
+  -webkit-user-drag: none;
 }
 
 /* 睡姿时稍矮贴近软垫，阴影柔和拉宽 */
@@ -687,8 +681,8 @@ body.theme-night .dust-mote {
 
 /* ==================== 多套自然物理生命动画 ==================== */
 @keyframes ghibliBreathe {
-  0%, 100% { transform: scaleX(1) scaleY(1) translateY(0); }
-  50%      { transform: scaleX(1.015) scaleY(0.985) translateY(1.5px); }
+  0%, 100% { transform: translate3d(0, 0, 0) scaleX(1) scaleY(1); }
+  50%      { transform: translate3d(0, 1.5px, 0) scaleX(1.015) scaleY(0.985); }
 }
 
 .pet-actor.is-sleeping .pet-actor-inner {
@@ -696,8 +690,8 @@ body.theme-night .dust-mote {
 }
 
 @keyframes ghibliSleepBreathe {
-  0%, 100% { transform: scaleX(1) scaleY(0.99) translateY(4px); }
-  50%      { transform: scaleX(1.028) scaleY(0.965) translateY(5px); }
+  0%, 100% { transform: translate3d(0, 4px, 0) scaleX(1) scaleY(0.99); }
+  50%      { transform: translate3d(0, 5px, 0) scaleX(1.028) scaleY(0.965); }
 }
 
 .pet-actor.is-sad .pet-actor-inner {
@@ -705,8 +699,8 @@ body.theme-night .dust-mote {
 }
 
 @keyframes ghibliSadSway {
-  0%, 100% { transform: rotate(-1.5deg) translateY(0); }
-  50%      { transform: rotate(1.5deg) translateY(2px); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-1.5deg); }
+  50%      { transform: translate3d(0, 2px, 0) rotate(1.5deg); }
 }
 
 .pet-actor.anim-pat .pet-actor-inner {
@@ -714,9 +708,9 @@ body.theme-night .dust-mote {
 }
 
 @keyframes ghibliPatSquish {
-  0%, 100% { transform: scale(1, 1) rotate(0deg); }
-  30%      { transform: scale(1.07, 0.91) rotate(-3deg); }
-  65%      { transform: scale(0.97, 1.04) rotate(2.5deg); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
+  30%      { transform: translate3d(0, 0, 0) scale(1.06, 0.92) rotate(-3deg); }
+  65%      { transform: translate3d(0, 0, 0) scale(0.97, 1.04) rotate(2.5deg); }
 }
 
 .pet-actor.anim-eat .pet-actor-inner {
@@ -724,8 +718,8 @@ body.theme-night .dust-mote {
 }
 
 @keyframes ghibliEatChomp {
-  0%, 100% { transform: translateY(0) scale(1, 1); }
-  45%      { transform: translateY(4px) scale(1.04, 0.95); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  45%      { transform: translate3d(0, 3px, 0) scale(1.04, 0.95); }
 }
 
 .pet-actor.anim-bath .pet-actor-inner {
@@ -733,9 +727,9 @@ body.theme-night .dust-mote {
 }
 
 @keyframes ghibliBathShake {
-  0%, 100% { transform: rotate(0deg) scale(1); }
-  25%      { transform: rotate(-5deg) scale(1.02, 0.97); }
-  75%      { transform: rotate(5deg) scale(1.02, 0.97); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  25%      { transform: translate3d(0, 0, 0) rotate(-5deg) scale(1.02, 0.97); }
+  75%      { transform: translate3d(0, 0, 0) rotate(5deg) scale(1.02, 0.97); }
 }
 
 .pet-actor.anim-play-chase .pet-actor-inner {
@@ -743,9 +737,9 @@ body.theme-night .dust-mote {
 }
 
 @keyframes ghibliPlayLeap {
-  0%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
-  35%      { transform: translateY(-22px) scale(0.96, 1.05) rotate(-3deg); }
-  70%      { transform: translateY(2px) scale(1.06, 0.93) rotate(2deg); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
+  35%      { transform: translate3d(0, -18px, 0) scale(0.96, 1.05) rotate(-3deg); }
+  70%      { transform: translate3d(0, 2px, 0) scale(1.05, 0.94) rotate(2deg); }
 }
 
 .pet-actor.anim-walk .pet-actor-inner {
@@ -753,8 +747,8 @@ body.theme-night .dust-mote {
 }
 
 @keyframes ghibliWalkBob {
-  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
-  50%      { transform: translateY(-6px) rotate(2deg); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-1.5deg); }
+  50%      { transform: translate3d(0, -6px, 0) rotate(2deg); }
 }
 
 .pet-actor.anim-tilt .pet-actor-inner {
@@ -762,8 +756,8 @@ body.theme-night .dust-mote {
 }
 
 @keyframes ghibliHeadTilt {
-  0%, 100% { transform: rotate(0deg) scale(1); }
-  30%, 70% { transform: rotate(-6deg) scale(1.02); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  30%, 70% { transform: translate3d(0, 0, 0) rotate(-6deg) scale(1.02); }
 }
 
 /* 快捷投喂抽屉 */
@@ -1244,6 +1238,17 @@ body.theme-night .dust-mote {
   .pet-stage-card {
     flex: 1;
     min-height: 0;
+  }
+
+  .bichon-stage-wrap {
+    min-height: 0;
+  }
+
+  .pet-actor {
+    height: min(210px, 84%);
+    width: auto;
+    aspect-ratio: 1 / 1;
+    bottom: 24px;
   }
 
   .side-panel {

@@ -35,7 +35,7 @@ const particlesLayer = document.getElementById('particlesLayer');
 
 const bichonClickable = document.getElementById('bichonClickable');
 const bichonCharacter = document.getElementById('bichonCharacter');
-const petSprites = document.querySelectorAll('#bichonCharacter .pet-sprite');
+const petMainSprite = document.getElementById('petMainSprite');
 const petPropsLayer = document.getElementById('petPropsLayer');
 const propFoodDrop = document.getElementById('propFoodDrop');
 const dirtSpots = document.getElementById('dirtSpots');
@@ -191,6 +191,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initInteractions();
   initPlayerAndRoom();
+  preloadPetSprites();
   startAutonomousBehavior();
 });
 
@@ -667,11 +668,38 @@ function renderOnlinePresence(onlineUsers) {
 // ==================== 多姿态切换、物理动效与自主生命循环 ====================
 const ANIM_CLASSES = ['anim-pat', 'anim-eat', 'anim-bath', 'anim-play-chase', 'anim-walk', 'anim-tilt'];
 
-function setPetPose(poseName) {
-  bichonCharacter.setAttribute('data-current-pose', poseName);
-  petSprites.forEach(img => {
-    img.classList.toggle('is-active', img.getAttribute('data-pose') === poseName);
+const POSE_SRCS = {
+  idle: '/images/pet/pet_idle.png',
+  pat: '/images/pet/pet_pat.png',
+  play: '/images/pet/pet_play.png',
+  eat: '/images/pet/pet_eat.png',
+  bath: '/images/pet/pet_bath.png',
+  sleep: '/images/pet/pet_sleep.png',
+  sad: '/images/pet/pet_sad.png',
+  walk: '/images/pet/pet_walk.png'
+};
+const preloadedSprites = [];
+
+function preloadPetSprites() {
+  Object.values(POSE_SRCS).forEach(src => {
+    const img = new Image();
+    img.src = src;
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {});
+    }
+    preloadedSprites.push(img);
   });
+}
+
+function setPetPose(poseName) {
+  const nextPose = POSE_SRCS[poseName] ? poseName : 'idle';
+  bichonCharacter.setAttribute('data-current-pose', nextPose);
+  if (petMainSprite) {
+    const targetSrc = POSE_SRCS[nextPose];
+    if (!petMainSprite.src.endsWith(targetSrc)) {
+      petMainSprite.src = targetSrc;
+    }
+  }
 }
 
 function centerActor() {
