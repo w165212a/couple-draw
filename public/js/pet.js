@@ -35,11 +35,9 @@ const particlesLayer = document.getElementById('particlesLayer');
 
 const bichonClickable = document.getElementById('bichonClickable');
 const bichonCharacter = document.getElementById('bichonCharacter');
-const eyesAwake = document.getElementById('eyesAwake');
-const eyesSleep = document.getElementById('eyesSleep');
-const eyesSad = document.getElementById('eyesSad');
-const mouthHappy = document.getElementById('mouthHappy');
-const mouthSleep = document.getElementById('mouthSleep');
+const petSprites = document.querySelectorAll('#bichonCharacter .pet-sprite');
+const petPropsLayer = document.getElementById('petPropsLayer');
+const propFoodDrop = document.getElementById('propFoodDrop');
 const dirtSpots = document.getElementById('dirtSpots');
 
 const feedDrawer = document.getElementById('feedDrawer');
@@ -83,6 +81,12 @@ let currentCatalog = null;
 let activeShopCat = 'foods';
 let soundEnabled = localStorage.getItem('pet_sound_enabled') !== 'false';
 let speechTimer = null;
+let activeActionTimer = null;
+let walkSettleTimer = null;
+let isPlayingAction = false;
+let currentPetX = 0;
+let lastZoneTouched = 'head';
+let lastFedIcon = '🍪';
 
 // ==================== Web Audio API 轻量治愈音效 ====================
 let audioCtx = null;
@@ -187,6 +191,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initInteractions();
   initPlayerAndRoom();
+  startAutonomousBehavior();
 });
 
 function initSoundToggle() {
@@ -308,8 +313,10 @@ function initInteractions() {
     if (e.target === renameModal) renameModal.style.display = 'none';
   });
 
-  // 点击小比熊本体直接摸头
-  bichonClickable.addEventListener('click', () => {
+  // 点击小比熊不同部位（摸头 / 揉肚皮 / 握小爪）触发交互
+  bichonClickable.addEventListener('click', (e) => {
+    const zoneEl = e.target && e.target.closest ? e.target.closest('.touch-zone') : null;
+    lastZoneTouched = zoneEl ? zoneEl.getAttribute('data-zone') : 'head';
     socket.emit('pet_action', { action: 'pet' });
   });
 
@@ -409,21 +416,28 @@ socket.on('pet_event', (evt) => {
     showToast(`🎉 升级到 Lv.${evt.newLevel} 啦！获得奖励 +30 🦴`);
   } else if (evt.animation === 'eat') {
     playCuteSound('eat');
-    triggerCharacterAnim('anim-hop');
+    playTemporaryAction('eat', 'anim-eat', 3000, { mode: 'mode-eat', foodIcon: lastFedIcon || '🍪' });
     spawnParticles(['🍪', '💕', '✨', '😋'], 7);
   } else if (evt.animation === 'pat') {
     playCuteSound('pat');
-    triggerCharacterAnim('anim-wiggle');
+    if (lastZoneTouched === 'belly') {
+      setSpeechBubble('哈哈哈好痒好痒，最喜欢被揉软软的小肚皮啦~ 🐾💕');
+    } else if (lastZoneTouched === 'paws') {
+      setSpeechBubble('握握小爪子！约定好要一直陪着小比熊哦~ 🤝✨');
+    }
+    lastZoneTouched = 'head';
+    playTemporaryAction('pat', 'anim-pat', 2400);
     spawnParticles(['❤️', '💖', '✨', '🐾'], 6);
   } else if (evt.animation === 'bath') {
     playCuteSound('bath');
-    triggerCharacterAnim('anim-wiggle');
+    playTemporaryAction('bath', 'anim-bath', 3200, { mode: 'mode-bath' });
     spawnParticles(['🫧', '✨', '💧', '🌸'], 9);
   } else if (evt.animation === 'play') {
     playCuteSound('eat');
-    triggerCharacterAnim('anim-hop');
+    playTemporaryAction('play', 'anim-play-chase', 3000, { mode: 'mode-play' });
     spawnParticles(['🎾', '⭐', '🐾', '💕'], 8);
   } else if (evt.animation === 'sleep') {
+    updateBasePose();
     spawnParticles(['💤', '🌙', '✨'], 5);
   } else if (evt.animation === 'reward') {
     playCuteSound('reward');
@@ -477,17 +491,20 @@ function renderPetStats(pet) {
 }
 
 function renderBichonVisuals(pet) {
-  // 1. 情绪与睡眠表情切换
+  // 1. 情绪、清洁灰尘与基础姿态更新
   const isSleeping = Boolean(pet.is_sleeping);
   const isLowMood = !isSleeping && (pet.hunger < 30 || pet.happiness < 30 || pet.cleanliness < 30);
 
   bichonCharacter.classList.toggle('is-sleeping', isSleeping);
-  eyesAwake.style.display = (!isSleeping && !isLowMood) ? '' : 'none';
-  eyesSleep.style.display = isSleeping ? '' : 'none';
-  eyesSad.style.display = isLowMood ? '' : 'none';
-  mouthHappy.style.display = isSleeping ? 'none' : '';
-  mouthSleep.style.display = isSleeping ? '' : 'none';
+  bichonCharacter.classList.toggle('is-sad', isLowMood);
   dirtSpots.style.display = pet.cleanliness < 45 ? '' : 'none';
+
+  if (isSleeping) {
+    centerActor();
+  }
+  if (!isPlayingAction) {
+    updateBasePose();
+  }
 
   // 2. 小窝软垫图层切换
   const equippedBed = (pet.equipped_items && pet.equipped_items.bed) || 'cream_round';
@@ -538,6 +555,7 @@ function renderFeedOptions() {
         showToast(`${food.name}吃光啦，可以在右边小商店购买哦~`);
         return;
       }
+      lastFedIcon = food.icon || '🍪';
       feedDrawer.style.display = 'none';
       socket.emit('pet_action', { action: 'feed', payload: { foodId: food.id } });
     });
@@ -646,12 +664,125 @@ function renderOnlinePresence(onlineUsers) {
   }
 }
 
-// ==================== 动效与辅助函数 ====================
-function triggerCharacterAnim(clsName) {
-  bichonCharacter.classList.remove('anim-hop', 'anim-wiggle');
-  void bichonCharacter.offsetWidth; // 强制重排以重新触发 CSS 动画
-  bichonCharacter.classList.add(clsName);
-  setTimeout(() => bichonCharacter.classList.remove(clsName), 1400);
+// ==================== 多姿态切换、物理动效与自主生命循环 ====================
+const ANIM_CLASSES = ['anim-pat', 'anim-eat', 'anim-bath', 'anim-play-chase', 'anim-walk', 'anim-tilt'];
+
+function setPetPose(poseName) {
+  bichonCharacter.setAttribute('data-current-pose', poseName);
+  petSprites.forEach(img => {
+    img.classList.toggle('is-active', img.getAttribute('data-pose') === poseName);
+  });
+}
+
+function centerActor() {
+  currentPetX = 0;
+  bichonCharacter.style.setProperty('--pet-x', '0px');
+  bichonCharacter.style.setProperty('--pet-flip', '1');
+}
+
+function applyPropsMode(modeClass) {
+  if (!petPropsLayer) return;
+  petPropsLayer.classList.remove('mode-play', 'mode-eat', 'mode-bath', 'mode-sleep');
+  if (modeClass) {
+    void petPropsLayer.offsetWidth;
+    petPropsLayer.classList.add(modeClass);
+  }
+}
+
+function updateBasePose() {
+  if (!currentPet) {
+    setPetPose('idle');
+    applyPropsMode('');
+    return;
+  }
+  const isSleeping = Boolean(currentPet.is_sleeping);
+  const isLowMood = !isSleeping && (
+    currentPet.hunger < 30 ||
+    currentPet.happiness < 30 ||
+    currentPet.cleanliness < 30
+  );
+  if (isSleeping) {
+    setPetPose('sleep');
+    applyPropsMode('mode-sleep');
+  } else if (isLowMood) {
+    setPetPose('sad');
+    applyPropsMode('');
+  } else {
+    setPetPose('idle');
+    applyPropsMode('');
+  }
+}
+
+function playTemporaryAction(poseName, animClass, durationMs, propOpt) {
+  if (activeActionTimer) clearTimeout(activeActionTimer);
+  if (walkSettleTimer) clearTimeout(walkSettleTimer);
+  isPlayingAction = true;
+
+  // 执行吃东西、洗澡、撒娇、追球时优雅回到中央舞台
+  centerActor();
+
+  bichonCharacter.classList.remove(...ANIM_CLASSES);
+  void bichonCharacter.offsetWidth;
+  if (animClass) bichonCharacter.classList.add(animClass);
+  setPetPose(poseName);
+
+  if (propOpt && propOpt.foodIcon && propFoodDrop) {
+    propFoodDrop.textContent = propOpt.foodIcon;
+  }
+  applyPropsMode(propOpt && propOpt.mode ? propOpt.mode : '');
+
+  activeActionTimer = setTimeout(() => {
+    isPlayingAction = false;
+    bichonCharacter.classList.remove(...ANIM_CLASSES);
+    updateBasePose();
+  }, durationMs || 2600);
+}
+
+function startAutonomousBehavior() {
+  setInterval(() => {
+    if (!currentPet || currentPet.is_sleeping || isPlayingAction || document.hidden) return;
+
+    const roll = Math.random();
+    if (roll < 0.48) {
+      // 在小窝软垫范围内自然左右踱步
+      const targetX = Math.round((Math.random() - 0.5) * 116); // -58px ~ +58px
+      if (Math.abs(targetX - currentPetX) < 24) return;
+      const facing = targetX < currentPetX ? -1 : 1;
+      currentPetX = targetX;
+
+      bichonCharacter.style.setProperty('--pet-flip', String(facing));
+      bichonCharacter.style.setProperty('--pet-x', `${targetX}px`);
+      bichonCharacter.classList.remove(...ANIM_CLASSES);
+      void bichonCharacter.offsetWidth;
+      bichonCharacter.classList.add('anim-walk');
+      setPetPose('walk');
+
+      if (walkSettleTimer) clearTimeout(walkSettleTimer);
+      walkSettleTimer = setTimeout(() => {
+        bichonCharacter.classList.remove('anim-walk');
+        if (!isPlayingAction) {
+          bichonCharacter.style.setProperty('--pet-flip', '1');
+          updateBasePose();
+        }
+      }, 1520);
+    } else if (roll < 0.78) {
+      // 好奇歪歪小脑袋看主人
+      bichonCharacter.classList.remove(...ANIM_CLASSES);
+      void bichonCharacter.offsetWidth;
+      bichonCharacter.classList.add('anim-tilt');
+      setTimeout(() => bichonCharacter.classList.remove('anim-tilt'), 1700);
+    } else if (currentPet.happiness >= 60) {
+      // 心情好时偶尔朝你甜甜笑一下
+      setPetPose('pat');
+      bichonCharacter.classList.remove(...ANIM_CLASSES);
+      void bichonCharacter.offsetWidth;
+      bichonCharacter.classList.add('anim-pat');
+      setTimeout(() => {
+        bichonCharacter.classList.remove('anim-pat');
+        if (!isPlayingAction) updateBasePose();
+      }, 1500);
+    }
+  }, 8500);
 }
 
 function spawnParticles(emojis, count = 6) {
