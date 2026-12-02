@@ -105,13 +105,15 @@ function initRoomNavigation() {
   const customGomokuBtn = document.getElementById('customGomokuBtn');
   const quickPetBtn = document.getElementById('quickPetBtn');
   const customPetBtn = document.getElementById('customPetBtn');
+  const quickDdzBtn = document.getElementById('quickDdzBtn');
+  const customDdzBtn = document.getElementById('customDdzBtn');
 
   const roomModal = document.getElementById('roomModal');
   const roomInput = document.getElementById('roomInput');
   const enterRoomConfirmBtn = document.getElementById('enterRoomConfirmBtn');
   const cancelRoomBtn = document.getElementById('cancelRoomBtn');
 
-  let activeGameTarget = 'game'; // 'game' | 'gomoku' | 'pet'
+  let activeGameTarget = 'game'; // 'game' | 'gomoku' | 'pet' | 'doudizhu'
 
   // 你画我猜
   if (quickEnterBtn) {
@@ -167,6 +169,24 @@ function initRoomNavigation() {
     });
   }
 
+  // 欢乐斗地主
+  if (quickDdzBtn) {
+    quickDdzBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.location.href = '/doudizhu.html?room=sweet520';
+    });
+  }
+
+  if (customDdzBtn) {
+    customDdzBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      activeGameTarget = 'doudizhu';
+      roomInput.value = '';
+      roomModal.style.display = 'flex';
+      setTimeout(() => roomInput.focus(), 150);
+    });
+  }
+
   if (roomModal) {
     cancelRoomBtn.addEventListener('click', () => {
       roomModal.style.display = 'none';
@@ -181,6 +201,7 @@ function initRoomNavigation() {
       let targetPage = '/game.html';
       if (activeGameTarget === 'gomoku') targetPage = '/gomoku.html';
       if (activeGameTarget === 'pet') targetPage = '/pet.html';
+      if (activeGameTarget === 'doudizhu') targetPage = '/doudizhu.html';
       window.location.href = `${targetPage}?room=${encodeURIComponent(room)}`;
     });
 

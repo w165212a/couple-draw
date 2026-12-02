@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { Server } = require('socket.io');
 const petStore = require('./petStore');
+const ddzEngine = require('./ddzEngine');
 
 const app = express();
 const server = http.createServer(app);
@@ -133,6 +134,10 @@ app.get('/pet', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'pet.html'));
 });
 
+app.get('/doudizhu', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'doudizhu.html'));
+});
+
 // 电子宠物云端数据库连通性检查（兼作保活探测接口）
 app.get('/api/pet/health', async (req, res) => {
   const status = await petStore.checkHealth();
@@ -182,6 +187,7 @@ app.delete('/api/gallery/:id', async (req, res) => {
 // 各游戏 Socket 频道隔离前缀，避免相同房间号跨游戏串台
 const drawChannel = (roomId) => `draw:${roomId}`;
 const gomokuChannel = (roomId) => `gomoku:${roomId}`;
+const ddzChannel = (roomId) => `ddz:${roomId}`;
 
 // ==================== 电子宠物在线追踪与奖励联动 ====================
 const petOnlineUsers = new Map();
@@ -295,6 +301,510 @@ function findGomokuPlayer(gRoom, socketId, playerName) {
     if (player) player.socketId = socketId;
   }
   return player;
+}
+
+// ==================== 欢乐斗地主房间与游戏引擎 ====================
+const ddzRooms = {};
+
+function createDdzRoom(roomId) {
+  return {
+    id: roomId,
+    mode: 'duo', // 'duo' (1v1 二人让牌局) | 'trio_ai' (2人 + AI小比熊三人局)
+    status: 'waiting', // 'waiting' | 'bidding' | 'playing' | 'ended'
+    humans: [], // 最多 2 名人类玩家：{ id, socketId, name, avatar, isReady, score, online }
+    aiScore: 0,
+    seats: [], // 当前对局座位顺序：[p0, p1] 或 [p0, p1, ai]
+    bottomCards: [],
+    discardedCount: 0,
+    biddingSubPhase: 'call', // 'call' | 'rob'
+    currentTurnIndex: 0,
+    callerIndex: null,
+    candidateLandlordIndex: null,
+    landlordIndex: null,
+    bidCallsChecked: 0,
+    robCount: 0,
+    robQueue: [],
+    finalCounterAdded: false,
+    multiplier: 1,
+    letCards: 0,
+    lastPlay: null,
+    lastPlayIndex: null,
+    passCount: 0,
+    winnerRole: null,
+    winnerIds: [],
+    springType: null,
+    lastWinCoins: 0,
+    aiTimer: null,
+    cleanupTimer: null
+  };
+}
+
+function clearDdzAiTimer(room) {
+  if (room && room.aiTimer) {
+    clearTimeout(room.aiTimer);
+    room.aiTimer = null;
+  }
+}
+
+function broadcastDdzState(roomId) {
+  const room = ddzRooms[roomId];
+  if (!room) return;
+
+  const activeSeats = room.seats.length > 0 ? room.seats : room.humans;
+  const publicSeats = activeSeats.map((s, idx) => ({
+    idx,
+    id: s.id,
+    name: s.name,
+    avatar: s.avatar,
+    isAI: !!s.isAI,
+    isReady: !!s.isReady,
+    online: s.online !== false,
+    score: s.isAI ? (room.aiScore || 0) : (s.score || 0),
+    role: s.role || null,
+    cardCount: Array.isArray(s.hand) ? s.hand.length : 0,
+    lastPlayed: s.lastPlayed || null,
+    lastActionText: s.lastActionText || ''
+  }));
+
+  const commonPayload = {
+    roomId: room.id,
+    mode: room.mode,
+    status: room.status,
+    seats: publicSeats,
+    humanCount: room.humans.length,
+    bottomCards: (room.status === 'playing' || room.status === 'ended') ? room.bottomCards : [],
+    bottomHiddenCount: room.bottomCards.length,
+    discardedCount: room.discardedCount,
+    biddingSubPhase: room.biddingSubPhase,
+    currentTurnIndex: room.currentTurnIndex,
+    currentTurnId: activeSeats[room.currentTurnIndex]?.id || null,
+    landlordIndex: room.landlordIndex,
+    candidateLandlordIndex: room.candidateLandlordIndex,
+    multiplier: room.multiplier,
+    letCards: room.letCards,
+    lastPlay: room.lastPlay,
+    lastPlayIndex: room.lastPlayIndex,
+    lastPlayId: room.lastPlayIndex !== null ? (activeSeats[room.lastPlayIndex]?.id || null) : null,
+    winnerRole: room.winnerRole,
+    winnerIds: room.winnerIds,
+    springType: room.springType,
+    lastWinCoins: room.lastWinCoins,
+    endHands: room.status === 'ended'
+      ? activeSeats.map(s => ({ id: s.id, name: s.name, role: s.role, hand: s.hand || [] }))
+      : []
+  };
+
+  room.humans.forEach(h => {
+    if (!h.socketId) return;
+    const seatMatch = room.seats.find(s => s.id === h.id);
+    io.to(h.socketId).emit('ddz_state', {
+      ...commonPayload,
+      myId: h.id,
+      myHand: seatMatch && Array.isArray(seatMatch.hand) ? seatMatch.hand : []
+    });
+  });
+}
+
+function startDdzRound(roomId) {
+  const room = ddzRooms[roomId];
+  if (!room || room.humans.length < 2) return;
+
+  clearDdzAiTimer(room);
+
+  const deal = ddzEngine.dealGame(room.mode);
+  const seats = room.humans.slice(0, 2).map((h, i) => ({
+    id: h.id,
+    socketId: h.socketId,
+    name: h.name,
+    avatar: h.avatar,
+    isAI: false,
+    isReady: true,
+    online: h.online !== false,
+    score: h.score || 0,
+    hand: deal.hands[i],
+    role: null,
+    playCount: 0,
+    lastPlayed: null,
+    lastActionText: ''
+  }));
+
+  if (room.mode === 'trio_ai') {
+    seats.push({
+      id: 'ai_bichon',
+      socketId: null,
+      name: 'AI小比熊',
+      avatar: '/images/pet/pet_idle.png',
+      isAI: true,
+      isReady: true,
+      online: true,
+      score: room.aiScore || 0,
+      hand: deal.hands[2],
+      role: null,
+      playCount: 0,
+      lastPlayed: null,
+      lastActionText: ''
+    });
+  }
+
+  room.seats = seats;
+  room.bottomCards = deal.bottomCards;
+  room.discardedCount = deal.discardedCount;
+  room.status = 'bidding';
+  room.biddingSubPhase = 'call';
+  room.currentTurnIndex = Math.floor(Math.random() * seats.length);
+  room.callerIndex = null;
+  room.candidateLandlordIndex = null;
+  room.landlordIndex = null;
+  room.bidCallsChecked = 0;
+  room.robCount = 0;
+  room.robQueue = [];
+  room.finalCounterAdded = false;
+  room.multiplier = 1;
+  room.letCards = 0;
+  room.lastPlay = null;
+  room.lastPlayIndex = null;
+  room.passCount = 0;
+  room.winnerRole = null;
+  room.winnerIds = [];
+  room.springType = null;
+  room.lastWinCoins = 0;
+
+  broadcastDdzState(roomId);
+  scheduleDdzAITurn(roomId);
+}
+
+function finishDdzBidding(roomId) {
+  const room = ddzRooms[roomId];
+  if (!room || room.candidateLandlordIndex === null) return;
+
+  room.landlordIndex = room.candidateLandlordIndex;
+  room.seats.forEach((s, idx) => {
+    s.role = idx === room.landlordIndex ? 'landlord' : 'farmer';
+    s.lastPlayed = null;
+    s.lastActionText = s.role === 'landlord' ? '👑 成为地主！' : '';
+    if (idx === room.landlordIndex) {
+      s.hand = ddzEngine.sortCards([...s.hand, ...room.bottomCards]);
+    }
+  });
+
+  room.status = 'playing';
+  room.currentTurnIndex = room.landlordIndex;
+  room.lastPlay = null;
+  room.lastPlayIndex = null;
+  room.passCount = 0;
+
+  io.to(ddzChannel(roomId)).emit('ddz_effect', {
+    type: 'landlord',
+    label: `${room.seats[room.landlordIndex].name} 拿下底牌成为地主！${room.letCards > 0 ? `（让 ${room.letCards} 张）` : ''}`
+  });
+
+  broadcastDdzState(roomId);
+  scheduleDdzAITurn(roomId);
+}
+
+function handleDdzBid(roomId, seatIndex, accepted) {
+  const room = ddzRooms[roomId];
+  if (!room || room.status !== 'bidding') return;
+  if (seatIndex !== room.currentTurnIndex) return;
+
+  const actor = room.seats[seatIndex];
+  const n = room.seats.length;
+
+  if (room.biddingSubPhase === 'call') {
+    actor.lastActionText = accepted ? '📢 叫地主!' : '不叫';
+    if (accepted) {
+      room.callerIndex = seatIndex;
+      room.candidateLandlordIndex = seatIndex;
+      room.biddingSubPhase = 'rob';
+
+      if (room.mode === 'duo') {
+        room.robCount = 0;
+        room.currentTurnIndex = 1 - seatIndex;
+      } else {
+        room.robQueue = [(seatIndex + 1) % n, (seatIndex + 2) % n];
+        room.finalCounterAdded = false;
+        room.currentTurnIndex = room.robQueue.shift();
+      }
+      broadcastDdzState(roomId);
+      scheduleDdzAITurn(roomId);
+      return;
+    }
+
+    room.bidCallsChecked++;
+    if (room.bidCallsChecked >= n) {
+      io.to(ddzChannel(roomId)).emit('ddz_effect', {
+        type: 'redeal',
+        label: '💨 大家都不叫地主，重新发牌！'
+      });
+      clearDdzAiTimer(room);
+      room.aiTimer = setTimeout(() => startDdzRound(roomId), 900);
+      broadcastDdzState(roomId);
+      return;
+    }
+
+    room.currentTurnIndex = (seatIndex + 1) % n;
+    broadcastDdzState(roomId);
+    scheduleDdzAITurn(roomId);
+    return;
+  }
+
+  // rob 阶段
+  actor.lastActionText = accepted ? '🔥 抢地主!' : '不抢';
+  if (room.mode === 'duo') {
+    if (accepted) {
+      room.candidateLandlordIndex = seatIndex;
+      room.robCount++;
+      room.multiplier *= 2;
+      room.letCards += 1;
+      if (room.robCount >= 3) {
+        finishDdzBidding(roomId);
+        return;
+      }
+      room.currentTurnIndex = 1 - seatIndex;
+      broadcastDdzState(roomId);
+      scheduleDdzAITurn(roomId);
+      return;
+    } else {
+      finishDdzBidding(roomId);
+      return;
+    }
+  } else {
+    // trio_ai
+    if (accepted) {
+      room.candidateLandlordIndex = seatIndex;
+      room.multiplier *= 2;
+      if (!room.finalCounterAdded && room.callerIndex !== null && seatIndex !== room.callerIndex) {
+        room.robQueue.push(room.callerIndex);
+        room.finalCounterAdded = true;
+      }
+    }
+    if (room.robQueue.length > 0) {
+      room.currentTurnIndex = room.robQueue.shift();
+      broadcastDdzState(roomId);
+      scheduleDdzAITurn(roomId);
+    } else {
+      finishDdzBidding(roomId);
+    }
+  }
+}
+
+function endDdzRound(roomId, winnerIndex) {
+  const room = ddzRooms[roomId];
+  if (!room) return;
+  clearDdzAiTimer(room);
+
+  const winner = room.seats[winnerIndex];
+  const winRole = winner.role;
+  const landlordSeat = room.seats[room.landlordIndex];
+  const farmerSeats = room.seats.filter((_, i) => i !== room.landlordIndex);
+
+  if (winRole === 'landlord' && farmerSeats.every(f => f.playCount === 0)) {
+    room.multiplier *= 2;
+    room.springType = 'spring';
+  } else if (winRole === 'farmer' && landlordSeat && landlordSeat.playCount <= 1) {
+    room.multiplier *= 2;
+    room.springType = 'anti_spring';
+  }
+
+  const stake = room.multiplier;
+  room.seats.forEach(s => {
+    let delta = 0;
+    if (room.mode === 'duo') {
+      delta = (s.role === winRole) ? stake : -stake;
+    } else {
+      if (s.role === 'landlord') {
+        delta = (winRole === 'landlord') ? stake * 2 : -stake * 2;
+      } else {
+        delta = (winRole === 'farmer') ? stake : -stake;
+      }
+    }
+    s.score = (s.score || 0) + delta;
+    if (s.isAI) {
+      room.aiScore = s.score;
+    } else {
+      const h = room.humans.find(hm => hm.id === s.id);
+      if (h) h.score = s.score;
+    }
+  });
+
+  room.status = 'ended';
+  room.winnerRole = winRole;
+  room.winnerIds = room.seats.filter(s => s.role === winRole).map(s => s.id);
+  room.humans.forEach(h => { h.isReady = false; });
+  room.lastWinCoins = 30;
+
+  const rewardHuman = room.humans.find(h => room.winnerIds.includes(h.id)) || room.humans[0];
+  if (rewardHuman) {
+    syncPetRewardIfOnline(
+      roomId,
+      30,
+      rewardHuman.name,
+      rewardHuman.avatar,
+      '完成一局欢乐斗地主'
+    );
+  }
+
+  if (room.springType) {
+    io.to(ddzChannel(roomId)).emit('ddz_effect', {
+      type: room.springType,
+      label: room.springType === 'spring' ? '🌸 春天！倍率 ×2！' : '🌪️ 反春！倍率 ×2！'
+    });
+  }
+
+  broadcastDdzState(roomId);
+}
+
+function handleDdzPlay(roomId, seatIndex, cardIds) {
+  const room = ddzRooms[roomId];
+  if (!room || room.status !== 'playing') return { ok: false, error: '当前不在出牌阶段' };
+  if (seatIndex !== room.currentTurnIndex) return { ok: false, error: '还没轮到你出牌哦~' };
+  if (!Array.isArray(cardIds) || cardIds.length === 0) return { ok: false, error: '请先选牌哦~' };
+
+  const player = room.seats[seatIndex];
+  const idSet = new Set(cardIds);
+  if (idSet.size !== cardIds.length) return { ok: false, error: '选牌数据异常' };
+
+  const playedCards = player.hand.filter(c => idSet.has(c.id));
+  if (playedCards.length !== cardIds.length) return { ok: false, error: '部分牌不在手中' };
+
+  const activePrevPlay = (room.lastPlayIndex === seatIndex) ? null : room.lastPlay;
+  const pattern = ddzEngine.analyzeCards(playedCards);
+  if (!pattern) return { ok: false, error: '选择的牌不是合法牌型哦~' };
+  if (!ddzEngine.canBeat(pattern, activePrevPlay)) return { ok: false, error: '出的牌没有管住上家哦~' };
+
+  player.hand = player.hand.filter(c => !idSet.has(c.id));
+  player.playCount++;
+  player.lastPlayed = ddzEngine.sortCards(playedCards);
+  player.lastActionText = pattern.label;
+
+  if (pattern.type === 'bomb' || pattern.type === 'rocket') {
+    room.multiplier *= 2;
+    io.to(ddzChannel(roomId)).emit('ddz_effect', {
+      type: pattern.type,
+      label: `${player.name} 打出 ${pattern.label} 倍率×2！`
+    });
+  } else if (pattern.type === 'straight' || pattern.type === 'double_straight' || pattern.type.startsWith('airplane')) {
+    io.to(ddzChannel(roomId)).emit('ddz_effect', {
+      type: 'combo',
+      label: `${player.name} 打出 ${pattern.label} ✨`
+    });
+  }
+
+  // 判定胜利（包含二人模式农民让牌提前胜利）
+  const isFarmerLetWin = room.mode === 'duo' && player.role === 'farmer' && room.letCards > 0 && player.hand.length <= room.letCards;
+  if (player.hand.length === 0 || isFarmerLetWin) {
+    endDdzRound(roomId, seatIndex);
+    return { ok: true };
+  }
+
+  const n = room.seats.length;
+  room.lastPlay = pattern;
+  room.lastPlayIndex = seatIndex;
+  room.passCount = 0;
+  room.currentTurnIndex = (seatIndex + 1) % n;
+
+  // 清空下一位当前轮到玩家桌面的旧出牌占位
+  const nextSeat = room.seats[room.currentTurnIndex];
+  if (nextSeat) {
+    nextSeat.lastPlayed = null;
+    nextSeat.lastActionText = '';
+  }
+
+  broadcastDdzState(roomId);
+  scheduleDdzAITurn(roomId);
+  return { ok: true };
+}
+
+function handleDdzPass(roomId, seatIndex) {
+  const room = ddzRooms[roomId];
+  if (!room || room.status !== 'playing') return { ok: false, error: '当前不在出牌阶段' };
+  if (seatIndex !== room.currentTurnIndex) return { ok: false, error: '还没轮到你哦~' };
+  if (!room.lastPlay || room.lastPlayIndex === seatIndex) {
+    return { ok: false, error: '现在你是首发，必须出一手牌哦~' };
+  }
+
+  const player = room.seats[seatIndex];
+  const n = room.seats.length;
+  player.lastPlayed = null;
+  player.lastActionText = '不出';
+  room.passCount++;
+
+  room.currentTurnIndex = (seatIndex + 1) % n;
+  if (room.currentTurnIndex === room.lastPlayIndex || room.passCount >= n - 1) {
+    room.lastPlay = null;
+    room.lastPlayIndex = null;
+    room.passCount = 0;
+  }
+
+  const nextSeat = room.seats[room.currentTurnIndex];
+  if (nextSeat) {
+    nextSeat.lastPlayed = null;
+    nextSeat.lastActionText = '';
+  }
+
+  broadcastDdzState(roomId);
+  scheduleDdzAITurn(roomId);
+  return { ok: true };
+}
+
+function scheduleDdzAITurn(roomId) {
+  const room = ddzRooms[roomId];
+  if (!room) return;
+  if (room.status !== 'bidding' && room.status !== 'playing') return;
+
+  const curSeat = room.seats[room.currentTurnIndex];
+  if (!curSeat || !curSeat.isAI) return;
+
+  clearDdzAiTimer(room);
+  room.aiTimer = setTimeout(() => {
+    const curRoom = ddzRooms[roomId];
+    if (!curRoom) return;
+    const seatIdx = curRoom.currentTurnIndex;
+    const aiSeat = curRoom.seats[seatIdx];
+    if (!aiSeat || !aiSeat.isAI) return;
+
+    if (curRoom.status === 'bidding') {
+      const want = ddzEngine.decideAIBid(aiSeat.hand, curRoom.biddingSubPhase === 'rob');
+      io.to(ddzChannel(roomId)).emit('ddz_reaction', {
+        sender: aiSeat.name,
+        avatar: aiSeat.avatar,
+        isAI: true,
+        emoji: want ? '👑' : '🐾',
+        text: want
+          ? (curRoom.biddingSubPhase === 'rob' ? '汪！小比熊要抢地主！' : '汪汪！这把小比熊叫地主！')
+          : '这把牌一般般，小比熊先让给你们~'
+      });
+      handleDdzBid(roomId, seatIdx, want);
+    } else if (curRoom.status === 'playing') {
+      const prevPlay = curRoom.lastPlayIndex === seatIdx ? null : curRoom.lastPlay;
+      const lastPlayer = curRoom.lastPlayIndex !== null ? curRoom.seats[curRoom.lastPlayIndex] : null;
+      const enemyCounts = curRoom.seats
+        .filter(s => s.role !== aiSeat.role)
+        .map(s => s.hand.length);
+      const decision = ddzEngine.decideAIPlay(aiSeat.hand, prevPlay, {
+        playerRole: aiSeat.role,
+        lastPlayerRole: lastPlayer ? lastPlayer.role : null,
+        lastPlayerHandCount: lastPlayer ? lastPlayer.hand.length : 17,
+        enemyMinHandCount: enemyCounts.length > 0 ? Math.min(...enemyCounts) : 17
+      });
+
+      if (decision.quip) {
+        io.to(ddzChannel(roomId)).emit('ddz_reaction', {
+          sender: aiSeat.name,
+          avatar: aiSeat.avatar,
+          isAI: true,
+          emoji: decision.cards ? '🐶' : '🥺',
+          text: decision.quip
+        });
+      }
+
+      if (decision.cards && decision.cards.length > 0) {
+        handleDdzPlay(roomId, seatIdx, decision.cards.map(c => c.id));
+      } else {
+        handleDdzPass(roomId, seatIdx);
+      }
+    }
+  }, 980);
 }
 
 // 房间状态数据 (你画我猜)
@@ -1427,9 +1937,153 @@ io.on('connection', (socket) => {
     }
   });
 
+  // ==================== 欢乐斗地主 Socket 交互 ====================
+  let userDdzRoom = null;
+  let userDdzName = null;
+  let userDdzAvatar = null;
+
+  socket.on('ddz_join', ({ room, name, avatar }) => {
+    const nextRoom = (room || 'sweet520').trim() || 'sweet520';
+    if (userDdzRoom && userDdzRoom !== nextRoom) {
+      socket.leave(ddzChannel(userDdzRoom));
+    }
+    userDdzRoom = nextRoom;
+    userDdzName = (name || '牌神宝贝').trim().slice(0, 12) || '牌神宝贝';
+    userDdzAvatar = avatar || '🐱';
+
+    socket.join(ddzChannel(userDdzRoom));
+
+    if (!ddzRooms[userDdzRoom]) {
+      ddzRooms[userDdzRoom] = createDdzRoom(userDdzRoom);
+    }
+
+    const dRoom = ddzRooms[userDdzRoom];
+    if (dRoom.cleanupTimer) {
+      clearTimeout(dRoom.cleanupTimer);
+      dRoom.cleanupTimer = null;
+    }
+
+    const existingHuman = dRoom.humans.find(h => h.name === userDdzName);
+    if (existingHuman) {
+      existingHuman.socketId = socket.id;
+      existingHuman.avatar = userDdzAvatar;
+      existingHuman.online = true;
+      const seatMatch = dRoom.seats.find(s => s.id === existingHuman.id);
+      if (seatMatch) {
+        seatMatch.socketId = socket.id;
+        seatMatch.avatar = userDdzAvatar;
+        seatMatch.online = true;
+      }
+      if (dRoom.status === 'playing' || dRoom.status === 'bidding') {
+        io.to(ddzChannel(userDdzRoom)).emit('ddz_partner_status', {
+          name: userDdzName,
+          online: true
+        });
+      }
+    } else {
+      const humanId = `h_${userDdzName}`;
+      const newHuman = {
+        id: humanId,
+        socketId: socket.id,
+        name: userDdzName,
+        avatar: userDdzAvatar,
+        isReady: false,
+        score: 0,
+        online: true
+      };
+      if (dRoom.humans.length >= 2) {
+        dRoom.humans[1] = newHuman;
+      } else {
+        dRoom.humans.push(newHuman);
+      }
+    }
+
+    broadcastDdzState(userDdzRoom);
+  });
+
+  socket.on('ddz_set_mode', ({ mode }) => {
+    if (!userDdzRoom || !ddzRooms[userDdzRoom]) return;
+    const dRoom = ddzRooms[userDdzRoom];
+    if (dRoom.status !== 'waiting' && dRoom.status !== 'ended') return;
+    if (mode !== 'duo' && mode !== 'trio_ai') return;
+
+    dRoom.mode = mode;
+    dRoom.humans.forEach(h => { h.isReady = false; });
+    if (dRoom.status === 'ended') {
+      dRoom.status = 'waiting';
+      dRoom.seats = [];
+      dRoom.bottomCards = [];
+    }
+    broadcastDdzState(userDdzRoom);
+  });
+
+  socket.on('ddz_ready', () => {
+    if (!userDdzRoom || !ddzRooms[userDdzRoom]) return;
+    const dRoom = ddzRooms[userDdzRoom];
+    if (dRoom.status !== 'waiting' && dRoom.status !== 'ended') return;
+
+    const human = dRoom.humans.find(h => h.socketId === socket.id || h.name === userDdzName);
+    if (!human) return;
+    human.isReady = !human.isReady;
+
+    if (dRoom.humans.length >= 2 && dRoom.humans[0].isReady && dRoom.humans[1].isReady) {
+      startDdzRound(userDdzRoom);
+    } else {
+      broadcastDdzState(userDdzRoom);
+    }
+  });
+
+  socket.on('ddz_bid', ({ accept }) => {
+    if (!userDdzRoom || !ddzRooms[userDdzRoom]) return;
+    const dRoom = ddzRooms[userDdzRoom];
+    const seatIdx = dRoom.seats.findIndex(s => !s.isAI && (s.socketId === socket.id || s.name === userDdzName));
+    if (seatIdx === -1) return;
+    handleDdzBid(userDdzRoom, seatIdx, Boolean(accept));
+  });
+
+  socket.on('ddz_play', ({ cardIds }) => {
+    if (!userDdzRoom || !ddzRooms[userDdzRoom]) return;
+    const dRoom = ddzRooms[userDdzRoom];
+    const seatIdx = dRoom.seats.findIndex(s => !s.isAI && (s.socketId === socket.id || s.name === userDdzName));
+    if (seatIdx === -1) return;
+    const res = handleDdzPlay(userDdzRoom, seatIdx, cardIds);
+    if (!res.ok) {
+      socket.emit('ddz_error', { msg: res.error || '不能这样出牌哦~' });
+    }
+  });
+
+  socket.on('ddz_pass', () => {
+    if (!userDdzRoom || !ddzRooms[userDdzRoom]) return;
+    const dRoom = ddzRooms[userDdzRoom];
+    const seatIdx = dRoom.seats.findIndex(s => !s.isAI && (s.socketId === socket.id || s.name === userDdzName));
+    if (seatIdx === -1) return;
+    const res = handleDdzPass(userDdzRoom, seatIdx);
+    if (!res.ok) {
+      socket.emit('ddz_error', { msg: res.error || '暂时不能过牌哦~' });
+    }
+  });
+
+  socket.on('ddz_reaction', ({ emoji, text }) => {
+    if (!userDdzRoom || !ddzRooms[userDdzRoom]) return;
+    io.to(ddzChannel(userDdzRoom)).emit('ddz_reaction', {
+      sender: userDdzName || '牌友',
+      avatar: userDdzAvatar || '🐱',
+      isAI: false,
+      emoji: String(emoji || '💕').slice(0, 8),
+      text: String(text || '').slice(0, 24)
+    });
+  });
+
+  socket.on('ddz_restart', () => {
+    if (!userDdzRoom || !ddzRooms[userDdzRoom]) return;
+    const dRoom = ddzRooms[userDdzRoom];
+    if (dRoom.humans.length < 2) return;
+    startDdzRound(userDdzRoom);
+  });
+
   // 断开连接
   socket.on('disconnect', () => {
-    console.log(`玩家离开: ${userName || userGomokuName || userPetName || socket.id}`);
+    console.log(`玩家离开: ${userName || userGomokuName || userPetName || userDdzName || socket.id}`);
     if (userRoom && rooms[userRoom]) {
       const room = rooms[userRoom];
       const leaver = room.players.find(p => p.socketId === socket.id);
@@ -1509,6 +2163,44 @@ io.on('connection', (socket) => {
         io.to(`pet:${userPetRoom}`).emit('pet_online_update', {
           onlineUsers: getPetOnlineList(userPetRoom)
         });
+      }
+    }
+
+    if (userDdzRoom && ddzRooms[userDdzRoom]) {
+      const dRoom = ddzRooms[userDdzRoom];
+      const leaver = dRoom.humans.find(h => h.socketId === socket.id);
+      if (leaver) {
+        if (dRoom.status === 'waiting') {
+          dRoom.humans = dRoom.humans.filter(h => h.socketId !== socket.id);
+          dRoom.humans.forEach(h => { h.isReady = false; });
+          broadcastDdzState(userDdzRoom);
+          if (dRoom.humans.length === 0) {
+            clearDdzAiTimer(dRoom);
+            delete ddzRooms[userDdzRoom];
+          }
+        } else {
+          leaver.online = false;
+          const seatMatch = dRoom.seats.find(s => s.id === leaver.id);
+          if (seatMatch) seatMatch.online = false;
+
+          io.to(ddzChannel(userDdzRoom)).emit('ddz_partner_status', {
+            name: leaver.name,
+            online: false
+          });
+          broadcastDdzState(userDdzRoom);
+
+          if (dRoom.humans.every(h => h.online === false)) {
+            const roomKey = userDdzRoom;
+            if (dRoom.cleanupTimer) clearTimeout(dRoom.cleanupTimer);
+            dRoom.cleanupTimer = setTimeout(() => {
+              const cur = ddzRooms[roomKey];
+              if (cur && cur.humans.every(h => h.online === false)) {
+                clearDdzAiTimer(cur);
+                delete ddzRooms[roomKey];
+              }
+            }, 30000);
+          }
+        }
       }
     }
   });
