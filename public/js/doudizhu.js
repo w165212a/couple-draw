@@ -1,13 +1,21 @@
-// 欢乐斗地主（奶油手绘茶桌）前端交互核心逻辑
+// 欢乐斗地主（横版奶油手绘茶桌 + 三套念牌语音 + 欢快BGM）前端核心逻辑
 
 const socket = io();
 
 // ==================== DOM 引用 ====================
+const landscapeRoot = document.getElementById('landscapeRoot');
 const roomCopyBtn = document.getElementById('roomCopyBtn');
 const roomNameDisplay = document.getElementById('roomNameDisplay');
 const modeBadge = document.getElementById('modeBadge');
 const multBadge = document.getElementById('multBadge');
-const soundToggleBtn = document.getElementById('soundToggleBtn');
+
+const soundMenuBtn = document.getElementById('soundMenuBtn');
+const soundBtnIcon = document.getElementById('soundBtnIcon');
+const soundPanel = document.getElementById('soundPanel');
+const bgmToggleBtn = document.getElementById('bgmToggleBtn');
+const sfxToggleBtn = document.getElementById('sfxToggleBtn');
+const voiceFemaleBtn = document.getElementById('voiceFemaleBtn');
+const voiceMaleBtn = document.getElementById('voiceMaleBtn');
 
 const bottomCardsSlots = document.getElementById('bottomCardsSlots');
 const letCardsBadge = document.getElementById('letCardsBadge');
@@ -37,7 +45,8 @@ const playPassBtn = document.getElementById('playPassBtn');
 const hintBtn = document.getElementById('hintBtn');
 const clearSelBtn = document.getElementById('clearSelBtn');
 const playBtn = document.getElementById('playBtn');
-const reactionBar = document.getElementById('reactionBar');
+const reactionToggleBtn = document.getElementById('reactionToggleBtn');
+const reactionPopover = document.getElementById('reactionPopover');
 
 const myHandWrap = document.getElementById('myHandWrap');
 const myHandContainer = document.getElementById('myHandContainer');
@@ -61,84 +70,118 @@ const confirmPlayerBtn = document.getElementById('confirmPlayerBtn');
 let roomName = 'sweet520';
 let playerName = '';
 let selectedAvatar = '🐱';
-let soundEnabled = localStorage.getItem('ddz_sound_enabled') !== 'false';
 let ddzState = null;
 let selectedIds = new Set();
 let cachedHints = [];
 let hintCycleIdx = 0;
 let effectTimer = null;
 
-// ==================== Web Audio API 轻量手牌音效 ====================
-let audioCtx = null;
-function getAudioCtx() {
-  if (!audioCtx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (AC) audioCtx = new AC();
-  }
-  if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
-  }
-  return audioCtx;
-}
+// ==================== 轻量语音 & 欢快BGM音频管理器 ====================
+const DdzAudio = (() => {
+  const BGM_VOL = 0.22;
+  const BGM_DUCK_VOL = 0.06;
 
-function playCardSound(kind) {
-  if (!soundEnabled) return;
-  try {
-    const ac = getAudioCtx();
-    if (!ac) return;
-    const now = ac.currentTime;
-    if (kind === 'tap') {
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(640, now);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-      osc.connect(gain);
-      gain.connect(ac.destination);
-      osc.start(now);
-      osc.stop(now + 0.07);
-    } else if (kind === 'play') {
-      [523, 680].forEach((f, i) => {
-        const osc = ac.createOscillator();
-        const gain = ac.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(f, now + i * 0.04);
-        gain.gain.setValueAtTime(0.16, now + i * 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.04 + 0.14);
-        osc.connect(gain);
-        gain.connect(ac.destination);
-        osc.start(now + i * 0.04);
-        osc.stop(now + i * 0.04 + 0.15);
-      });
-    } else if (kind === 'bomb') {
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(210, now);
-      osc.frequency.exponentialRampToValueAtTime(55, now + 0.32);
-      gain.gain.setValueAtTime(0.22, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-      osc.connect(gain);
-      gain.connect(ac.destination);
-      osc.start(now);
-      osc.stop(now + 0.36);
-    } else if (kind === 'win') {
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-        const osc = ac.createOscillator();
-        const gain = ac.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(f, now + i * 0.08);
-        gain.gain.setValueAtTime(0.18, now + i * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.25);
-        osc.connect(gain);
-        gain.connect(ac.destination);
-        osc.start(now + i * 0.08);
-        osc.stop(now + i * 0.08 + 0.27);
-      });
+  let bgmEnabled = localStorage.getItem('ddz_bgm_enabled') !== 'false';
+  let sfxEnabled = localStorage.getItem('ddz_sfx_enabled') !== 'false';
+  let myVoicePack = localStorage.getItem('ddz_voice_pack') === 'male' ? 'male' : 'female';
+  let unlocked = false;
+  let bgmEl = null;
+  let duckTimer = null;
+  const cache = new Map();
+
+  function getCachedAudio(url) {
+    if (!cache.has(url)) {
+      const a = new Audio(url);
+      a.preload = 'auto';
+      cache.set(url, a);
     }
-  } catch (e) {}
-}
+    return cache.get(url);
+  }
+
+  function preloadCore() {
+    ['/audio/ddz/sfx/card_select.mp3', '/audio/ddz/sfx/card_play.mp3', '/audio/ddz/sfx/deal.mp3'].forEach(getCachedAudio);
+  }
+
+  function ensureBgm() {
+    if (!bgmEl) {
+      bgmEl = new Audio('/audio/ddz/bgm.mp3');
+      bgmEl.loop = true;
+      bgmEl.volume = BGM_VOL;
+    }
+  }
+
+  function syncBgmPlayback() {
+    if (!unlocked) return;
+    ensureBgm();
+    if (bgmEnabled) {
+      bgmEl.volume = BGM_VOL;
+      bgmEl.play().catch(() => {});
+    } else {
+      bgmEl.pause();
+    }
+  }
+
+  function unlock() {
+    if (unlocked) return;
+    unlocked = true;
+    preloadCore();
+    syncBgmPlayback();
+  }
+
+  function duckBgm(ms = 900) {
+    if (!bgmEl || !bgmEnabled || bgmEl.paused) return;
+    bgmEl.volume = BGM_DUCK_VOL;
+    if (duckTimer) clearTimeout(duckTimer);
+    duckTimer = setTimeout(() => {
+      if (bgmEl && bgmEnabled) bgmEl.volume = BGM_VOL;
+    }, ms);
+  }
+
+  function playUrl(url, volume = 0.92, duck = false) {
+    if (!sfxEnabled) return;
+    try {
+      const base = getCachedAudio(url);
+      const node = base.cloneNode(true);
+      node.volume = volume;
+      if (duck) duckBgm(950);
+      node.play().catch(() => {});
+    } catch (e) {}
+  }
+
+  function playSfx(name) {
+    if (!sfxEnabled || !name) return;
+    const isHeavy = name === 'bomb_sfx' || name === 'win' || name === 'lose' || name === 'plane_sfx';
+    playUrl(`/audio/ddz/sfx/${name}.mp3`, isHeavy ? 0.85 : 0.72, isHeavy);
+  }
+
+  function playVoice(voice, clip) {
+    if (!sfxEnabled || !clip) return;
+    const v = (voice === 'male' || voice === 'bichon') ? voice : 'female';
+    playUrl(`/audio/ddz/${v}/${clip}.mp3`, 0.96, true);
+  }
+
+  return {
+    isBgmOn: () => bgmEnabled,
+    isSfxOn: () => sfxEnabled,
+    getVoice: () => myVoicePack,
+    setBgm(on) {
+      bgmEnabled = !!on;
+      localStorage.setItem('ddz_bgm_enabled', String(bgmEnabled));
+      syncBgmPlayback();
+    },
+    setSfx(on) {
+      sfxEnabled = !!on;
+      localStorage.setItem('ddz_sfx_enabled', String(sfxEnabled));
+    },
+    setVoice(v) {
+      myVoicePack = v === 'male' ? 'male' : 'female';
+      localStorage.setItem('ddz_voice_pack', myVoicePack);
+    },
+    unlock,
+    playSfx,
+    playVoice
+  };
+})();
 
 // ==================== 客户端轻量牌型判定与提示引擎 ====================
 const CLIENT_RANK_LABELS = {
@@ -387,25 +430,85 @@ function findClientHints(hand, prevPat) {
 
 // ==================== 初始化与连接 ====================
 window.addEventListener('DOMContentLoaded', () => {
-  initSoundToggle();
+  initAudioUnlockAndPanel();
   initBindings();
   initPlayerAndRoom();
 });
 
-window.addEventListener('resize', () => {
-  if (ddzState && ddzState.myHand) renderMyHand(ddzState.myHand);
-});
+const scheduleRelayoutHand = () => {
+  setTimeout(() => {
+    if (ddzState && ddzState.myHand) renderMyHand(ddzState.myHand);
+  }, 80);
+};
+window.addEventListener('resize', scheduleRelayoutHand);
+window.addEventListener('orientationchange', scheduleRelayoutHand);
 
-function initSoundToggle() {
-  const refresh = () => {
-    soundToggleBtn.textContent = soundEnabled ? '🔊' : '🔇';
+function refreshSoundPanelUI() {
+  const bgmOn = DdzAudio.isBgmOn();
+  const sfxOn = DdzAudio.isSfxOn();
+  const voice = DdzAudio.getVoice();
+
+  bgmToggleBtn.textContent = bgmOn ? '开启' : '关闭';
+  bgmToggleBtn.classList.toggle('is-on', bgmOn);
+
+  sfxToggleBtn.textContent = sfxOn ? '开启' : '关闭';
+  sfxToggleBtn.classList.toggle('is-on', sfxOn);
+
+  voiceFemaleBtn.classList.toggle('active', voice === 'female');
+  voiceMaleBtn.classList.toggle('active', voice === 'male');
+
+  soundBtnIcon.textContent = (bgmOn || sfxOn) ? '🔊' : '🔇';
+}
+
+function initAudioUnlockAndPanel() {
+  refreshSoundPanelUI();
+
+  const onFirstGesture = () => {
+    DdzAudio.unlock();
   };
-  refresh();
-  soundToggleBtn.addEventListener('click', () => {
-    soundEnabled = !soundEnabled;
-    localStorage.setItem('ddz_sound_enabled', String(soundEnabled));
-    refresh();
-    showToast(soundEnabled ? '🔊 牌桌音效已开启' : '🔇 牌桌已静音');
+  document.addEventListener('pointerdown', onFirstGesture, { once: true });
+  document.addEventListener('click', onFirstGesture, { once: true });
+
+  soundMenuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    DdzAudio.unlock();
+    const isOpen = soundPanel.style.display !== 'none';
+    soundPanel.style.display = isOpen ? 'none' : 'flex';
+  });
+
+  soundPanel.addEventListener('click', (e) => e.stopPropagation());
+
+  bgmToggleBtn.addEventListener('click', () => {
+    DdzAudio.unlock();
+    DdzAudio.setBgm(!DdzAudio.isBgmOn());
+    refreshSoundPanelUI();
+  });
+
+  sfxToggleBtn.addEventListener('click', () => {
+    DdzAudio.unlock();
+    DdzAudio.setSfx(!DdzAudio.isSfxOn());
+    refreshSoundPanelUI();
+  });
+
+  voiceFemaleBtn.addEventListener('click', () => {
+    DdzAudio.unlock();
+    DdzAudio.setVoice('female');
+    refreshSoundPanelUI();
+    DdzAudio.playVoice('female', 'call');
+    socket.emit('ddz_set_voice', { voice: 'female' });
+  });
+
+  voiceMaleBtn.addEventListener('click', () => {
+    DdzAudio.unlock();
+    DdzAudio.setVoice('male');
+    refreshSoundPanelUI();
+    DdzAudio.playVoice('male', 'call');
+    socket.emit('ddz_set_voice', { voice: 'male' });
+  });
+
+  document.addEventListener('click', () => {
+    soundPanel.style.display = 'none';
+    reactionPopover.style.display = 'none';
   });
 }
 
@@ -456,14 +559,19 @@ function joinDdzRoom() {
   if (!playerName) return;
   myAvatarDisplay.textContent = selectedAvatar;
   myNameDisplay.textContent = playerName;
-  socket.emit('ddz_join', { room: roomName, name: playerName, avatar: selectedAvatar });
+  socket.emit('ddz_join', {
+    room: roomName,
+    name: playerName,
+    avatar: selectedAvatar,
+    voice: DdzAudio.getVoice()
+  });
 }
 
 socket.on('connect', () => {
   if (playerName) joinDdzRoom();
 });
 
-// ==================== UI 交互绑定（含滑选出牌） ====================
+// ==================== UI 交互绑定（含横版滑选） ====================
 function initBindings() {
   roomCopyBtn.addEventListener('click', () => {
     const url = `${window.location.origin}/doudizhu.html?room=${encodeURIComponent(roomName)}`;
@@ -476,7 +584,10 @@ function initBindings() {
 
   modeDuoBtn.addEventListener('click', () => socket.emit('ddz_set_mode', { mode: 'duo' }));
   modeTrioBtn.addEventListener('click', () => socket.emit('ddz_set_mode', { mode: 'trio_ai' }));
-  readyBtn.addEventListener('click', () => socket.emit('ddz_ready'));
+  readyBtn.addEventListener('click', () => {
+    DdzAudio.unlock();
+    socket.emit('ddz_ready');
+  });
 
   bidPassBtn.addEventListener('click', () => socket.emit('ddz_bid', { accept: false }));
   bidAcceptBtn.addEventListener('click', () => socket.emit('ddz_bid', { accept: true }));
@@ -503,7 +614,7 @@ function initBindings() {
     const chosen = cachedHints[hintCycleIdx % cachedHints.length];
     hintCycleIdx++;
     selectedIds = new Set(chosen.map(c => c.id));
-    playCardSound('tap');
+    DdzAudio.playSfx('card_select');
     updateSelectionUI();
   });
 
@@ -523,13 +634,21 @@ function initBindings() {
       showToast('选中的牌没有大过上家哦~');
       return;
     }
-    playCardSound(pat.type === 'bomb' || pat.type === 'rocket' ? 'bomb' : 'play');
     socket.emit('ddz_play', { cardIds: Array.from(selectedIds) });
     selectedIds.clear();
   });
 
-  reactionBar.querySelectorAll('.react-pill').forEach(btn => {
+  reactionToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = reactionPopover.style.display !== 'none';
+    reactionPopover.style.display = isOpen ? 'none' : 'flex';
+  });
+
+  reactionPopover.addEventListener('click', (e) => e.stopPropagation());
+
+  reactionPopover.querySelectorAll('.react-pill').forEach(btn => {
     btn.addEventListener('click', () => {
+      reactionPopover.style.display = 'none';
       socket.emit('ddz_reaction', {
         emoji: btn.getAttribute('data-emoji'),
         text: btn.getAttribute('data-text')
@@ -549,7 +668,7 @@ function initBindings() {
     socket.emit('ddz_set_mode', { mode: nextMode });
   });
 
-  // 手指/鼠标横向滑选扑克牌
+  // 手指/鼠标横向滑选扑克牌（兼容原生横屏与 CSS 90° 横置舞台）
   let dragActive = false;
   let dragTargetState = true;
   const touchedDuringDrag = new Set();
@@ -561,12 +680,10 @@ function initBindings() {
     const cid = cardEl.getAttribute('data-id');
     if (!cid || touchedDuringDrag.has(cid)) return;
     touchedDuringDrag.add(cid);
-    if (isStart) {
-      dragTargetState = !selectedIds.has(cid);
-    }
+    if (isStart) dragTargetState = !selectedIds.has(cid);
     if (dragTargetState) selectedIds.add(cid);
     else selectedIds.delete(cid);
-    playCardSound('tap');
+    DdzAudio.playSfx('card_select');
     updateSelectionUI();
   };
 
@@ -593,12 +710,11 @@ function initBindings() {
   myHandContainer.addEventListener('pointercancel', stopDrag);
 }
 
-// ==================== Socket 事件接收与界面渲染 ====================
+// ==================== Socket 事件接收与音频协同 ====================
 socket.on('ddz_state', (state) => {
   ddzState = state;
   hintCycleIdx = 0;
 
-  // 若手上已没有之前选中的牌，自动清除
   const handIdSet = new Set((state.myHand || []).map(c => c.id));
   for (const sid of Array.from(selectedIds)) {
     if (!handIdSet.has(sid)) selectedIds.delete(sid);
@@ -612,8 +728,48 @@ socket.on('ddz_state', (state) => {
   renderEndModalIfEnded(state);
 });
 
-socket.on('ddz_effect', ({ type, label }) => {
-  if (type === 'bomb' || type === 'rocket') playCardSound('bomb');
+socket.on('ddz_audio', (data) => {
+  if (!data) return;
+
+  if (data.sfx === 'deal') {
+    DdzAudio.playSfx('deal');
+    return;
+  }
+
+  if (data.sfx === 'round_end') {
+    const iWon = ddzState && Array.isArray(data.winnerIds) && data.winnerIds.includes(ddzState.myId);
+    DdzAudio.playSfx(iWon ? 'win' : 'lose');
+    if (data.springType) {
+      setTimeout(() => DdzAudio.playVoice(data.voice || 'female', 'spring'), 320);
+    }
+    return;
+  }
+
+  if (data.sfx) {
+    DdzAudio.playSfx(data.sfx);
+  }
+
+  if (data.clip) {
+    const isCuteBarkMoment = data.isAI && (
+      data.clip === 'call' || data.clip === 'rob' || data.clip === 'bomb' || data.clip === 'rocket'
+    );
+    if (isCuteBarkMoment) {
+      DdzAudio.playSfx('bark');
+      setTimeout(() => DdzAudio.playVoice('bichon', data.clip), 240);
+    } else {
+      DdzAudio.playVoice(data.voice || 'female', data.clip);
+    }
+  }
+
+  if (data.warnClip) {
+    setTimeout(() => {
+      DdzAudio.playSfx('alert');
+      DdzAudio.playVoice(data.voice || 'female', data.warnClip);
+    }, 680);
+  }
+});
+
+socket.on('ddz_effect', ({ label }) => {
   if (!label) return;
   effectBanner.textContent = label;
   effectBanner.style.display = 'block';
@@ -630,7 +786,7 @@ socket.on('ddz_reaction', ({ sender, avatar, isAI, emoji, text }) => {
   bubble.innerHTML = `${avatarHtml} <strong>${escapeHtml(sender)}:</strong> ${escapeHtml(emoji || '')} ${escapeHtml(text || '')}`;
   bubble.style.left = `${28 + Math.random() * 44}%`;
   reactionLayer.appendChild(bubble);
-  setTimeout(() => bubble.remove(), 2900);
+  setTimeout(() => bubble.remove(), 2700);
 });
 
 socket.on('ddz_partner_status', ({ name, online }) => {
@@ -641,14 +797,14 @@ socket.on('ddz_error', ({ msg }) => {
   showToast(msg || '操作无效哦~');
 });
 
-function createCardElement(card, isSmall = false, isSelected = false) {
+function createCardElement(card, isTableSize = false, isSelected = false) {
   const div = document.createElement('div');
   let colorCls = 'is-black';
   if (card.rank === 17) colorCls = 'is-joker-big';
   else if (card.rank === 16) colorCls = 'is-joker-small';
   else if (card.suit === 'H' || card.suit === 'D') colorCls = 'is-red';
 
-  div.className = `poker-card ${colorCls} ${isSmall ? 'size-sm' : ''} ${isSelected ? 'is-selected' : ''}`;
+  div.className = `poker-card ${colorCls} ${isTableSize ? 'size-table' : ''} ${isSelected ? 'is-selected' : ''}`;
   div.setAttribute('data-id', card.id);
 
   const suitSym = card.rank >= 16
@@ -700,12 +856,15 @@ function renderHeaderAndMeta(state) {
 function renderOpponents(state) {
   opponentsArea.innerHTML = '';
   const opps = (state.seats || []).filter(s => s.id !== state.myId);
-  opponentsArea.classList.toggle('is-trio', state.mode === 'trio_ai' && opps.length >= 2);
+  const isTrio = state.mode === 'trio_ai' && opps.length >= 2;
+  opponentsArea.classList.toggle('is-trio', isTrio);
+  opponentsArea.classList.toggle('is-duo', !isTrio);
 
-  opps.forEach(op => {
+  opps.forEach((op, idx) => {
     const isTurn = (state.status === 'bidding' || state.status === 'playing') && state.currentTurnId === op.id;
     const card = document.createElement('div');
-    card.className = `opponent-card ${isTurn ? 'is-turn' : ''}`;
+    const rightSide = isTrio && idx === 1;
+    card.className = `opponent-card ${isTurn ? 'is-turn' : ''} ${rightSide ? 'is-right-seat' : ''}`;
 
     const avatarContent = op.isAI
       ? `<img class="opp-avatar-img" src="${escapeHtml(op.avatar)}" alt="AI小比熊">`
@@ -718,15 +877,16 @@ function renderOpponents(state) {
     const statusBadge = op.online === false ? '⏳断线' : `🏆${op.score || 0}`;
 
     card.innerHTML = `
-      <div class="opponent-top">
-        <div class="opp-info">
-          <div class="opp-avatar-wrap">${avatarContent}</div>
-          <div class="opp-meta">
-            <div class="opp-name-line">${escapeHtml(op.name)} ${roleHtml}</div>
-            <div class="opp-sub-line"><span>${statusBadge}</span>${isTurn ? '<span style="color:#E85D68;font-weight:800;">● 思考中</span>' : ''}</div>
+      <div class="opp-info-box">
+        <div class="opp-avatar-wrap">${avatarContent}</div>
+        <div class="opp-meta">
+          <div class="opp-name-line">${escapeHtml(op.name)} ${roleHtml}</div>
+          <div class="opp-sub-line">
+            <span>${statusBadge}</span>
+            <span class="opp-count-badge">🃏 ${op.cardCount || 0}张</span>
+            ${isTurn ? '<span style="color:#E85D68;font-weight:800;">● 出牌中</span>' : ''}
           </div>
         </div>
-        <div class="opp-count-badge">🃏 ${op.cardCount || 0}张</div>
       </div>
       <div class="opp-played-strip"></div>
     `;
@@ -747,7 +907,7 @@ function renderOpponents(state) {
 
 function renderCenterAndLobby(state) {
   if (state.status === 'waiting') {
-    lobbyOverlayCard.style.display = 'flex';
+    lobbyOverlayCard.style.display = 'grid';
     myPlayedZone.style.display = 'none';
     endModal.style.display = 'none';
 
@@ -758,12 +918,12 @@ function renderCenterAndLobby(state) {
     const isMyReady = !!(mySeat && mySeat.isReady);
 
     if ((state.humanCount || 0) < 2) {
-      lobbyStatusTip.textContent = '分享右上角牌桌链接给另一半，双人入座后即可开局～';
+      lobbyStatusTip.textContent = '分享右上角链接给另一半，双人入座后即可发牌～';
       readyBtn.disabled = true;
     } else {
       lobbyStatusTip.textContent = state.mode === 'duo'
-        ? '已选择 1v1 二人让牌局：去掉3和4，抢地主可翻倍让牌！'
-        : '已选择 三人经典局：你们两人 + AI小比熊一起打54张牌！';
+        ? '1v1 二人让牌局：去3/4共46张，抢地主翻倍且让牌！'
+        : '三人经典局：你们 + AI小比熊打54张牌，小比熊童声助阵！';
       readyBtn.disabled = false;
     }
 
@@ -780,7 +940,7 @@ function renderCenterAndLobby(state) {
     if (state.mode === 'trio_ai') {
       const aiChip = document.createElement('div');
       aiChip.className = 'ready-chip ok';
-      aiChip.textContent = '🐶 AI小比熊 · 常驻就绪';
+      aiChip.textContent = '🐶 AI小比熊 · 就绪';
       readyPlayersList.appendChild(aiChip);
     }
     return;
@@ -872,7 +1032,7 @@ function updateSelectionUI() {
       selectionStatus.textContent = `已选：${pat.label}（暂未大过上家）`;
     } else {
       selectionStatus.className = 'selection-hint';
-      selectionStatus.textContent = `已选 ${chosen.length} 张牌，可继续点选或滑动连选`;
+      selectionStatus.textContent = `已选 ${chosen.length} 张牌，可继续点选或横滑`;
     }
   } else if (ddzState.currentTurnId === ddzState.myId) {
     selectionStatus.className = 'selection-hint is-valid';
@@ -890,14 +1050,17 @@ function renderMyHand(hand) {
   myHandContainer.innerHTML = '';
   if (!hand || hand.length === 0) return;
 
-  const isWide = window.innerWidth >= 768;
-  const cardW = isWide ? 68 : 58;
-  const availW = Math.max(260, (myHandWrap.clientWidth || window.innerWidth) - 24);
+  // 以横版舞台容器实测宽度计算步距，确保每张大牌数字/花色清晰完整露出
+  const stageW = myHandWrap.clientWidth || (landscapeRoot ? landscapeRoot.clientWidth : window.innerWidth) || 720;
+  const isWide = stageW >= 920 && (landscapeRoot ? landscapeRoot.clientHeight : window.innerHeight) >= 520;
+  const cardW = isWide ? 86 : 72;
+  const availW = Math.max(460, stageW - 24);
   const count = hand.length;
-  let overlap = isWide ? -26 : -28;
+
+  let overlap = isWide ? -34 : -28;
   if (count > 1) {
-    const step = (availW - cardW) / (count - 1);
-    overlap = Math.min(isWide ? -18 : -20, Math.floor(step - cardW));
+    const step = Math.min(cardW * 0.72, (availW - cardW) / (count - 1));
+    overlap = Math.floor(step - cardW);
   }
 
   hand.forEach((card, idx) => {
@@ -914,8 +1077,6 @@ function renderEndModalIfEnded(state) {
   }
 
   const iWon = Array.isArray(state.winnerIds) && state.winnerIds.includes(state.myId);
-  if (iWon) playCardSound('win');
-
   endEmoji.textContent = iWon ? '🎉' : '🥺';
   endTitle.textContent = iWon ? '这把太厉害啦！大获全胜～' : '差一点点！下把赢回来～';
 
@@ -957,7 +1118,7 @@ function showToast(msg) {
   const toast = document.createElement('div');
   toast.className = 'ddz-toast';
   toast.textContent = msg;
-  document.body.appendChild(toast);
+  (landscapeRoot || document.body).appendChild(toast);
   setTimeout(() => toast.remove(), 2500);
 }
 

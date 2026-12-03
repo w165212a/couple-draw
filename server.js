@@ -361,6 +361,7 @@ function broadcastDdzState(roomId) {
     online: s.online !== false,
     score: s.isAI ? (room.aiScore || 0) : (s.score || 0),
     role: s.role || null,
+    voice: s.isAI ? 'bichon' : (s.voice || 'female'),
     cardCount: Array.isArray(s.hand) ? s.hand.length : 0,
     lastPlayed: s.lastPlayed || null,
     lastActionText: s.lastActionText || ''
@@ -421,6 +422,7 @@ function startDdzRound(roomId) {
     isReady: true,
     online: h.online !== false,
     score: h.score || 0,
+    voice: h.voice || 'female',
     hand: deal.hands[i],
     role: null,
     playCount: 0,
@@ -438,6 +440,7 @@ function startDdzRound(roomId) {
       isReady: true,
       online: true,
       score: room.aiScore || 0,
+      voice: 'bichon',
       hand: deal.hands[2],
       role: null,
       playCount: 0,
@@ -469,6 +472,7 @@ function startDdzRound(roomId) {
   room.springType = null;
   room.lastWinCoins = 0;
 
+  io.to(ddzChannel(roomId)).emit('ddz_audio', { sfx: 'deal' });
   broadcastDdzState(roomId);
   scheduleDdzAITurn(roomId);
 }
@@ -512,6 +516,11 @@ function handleDdzBid(roomId, seatIndex, accepted) {
 
   if (room.biddingSubPhase === 'call') {
     actor.lastActionText = accepted ? '📢 叫地主!' : '不叫';
+    io.to(ddzChannel(roomId)).emit('ddz_audio', {
+      voice: actor.isAI ? 'bichon' : (actor.voice || 'female'),
+      clip: accepted ? 'call' : 'no_call',
+      isAI: !!actor.isAI
+    });
     if (accepted) {
       room.callerIndex = seatIndex;
       room.candidateLandlordIndex = seatIndex;
@@ -550,6 +559,11 @@ function handleDdzBid(roomId, seatIndex, accepted) {
 
   // rob 阶段
   actor.lastActionText = accepted ? '🔥 抢地主!' : '不抢';
+  io.to(ddzChannel(roomId)).emit('ddz_audio', {
+    voice: actor.isAI ? 'bichon' : (actor.voice || 'female'),
+    clip: accepted ? 'rob' : 'no_rob',
+    isAI: !!actor.isAI
+  });
   if (room.mode === 'duo') {
     if (accepted) {
       room.candidateLandlordIndex = seatIndex;
@@ -651,7 +665,23 @@ function endDdzRound(roomId, winnerIndex) {
     });
   }
 
+  io.to(ddzChannel(roomId)).emit('ddz_audio', {
+    sfx: 'round_end',
+    winnerIds: room.winnerIds,
+    springType: room.springType,
+    voice: winner.isAI ? 'bichon' : (winner.voice || 'female')
+  });
+
   broadcastDdzState(roomId);
+}
+
+function getDdzPatternClip(pattern) {
+  if (!pattern) return null;
+  if (pattern.type === 'single') return `s_${pattern.mainRank}`;
+  if (pattern.type === 'pair') return `p_${pattern.mainRank}`;
+  if (pattern.type.startsWith('airplane')) return 'airplane';
+  if (pattern.type.startsWith('four_two')) return 'four_two';
+  return pattern.type;
 }
 
 function handleDdzPlay(roomId, seatIndex, cardIds) {
@@ -692,7 +722,23 @@ function handleDdzPlay(roomId, seatIndex, cardIds) {
 
   // 判定胜利（包含二人模式农民让牌提前胜利）
   const isFarmerLetWin = room.mode === 'duo' && player.role === 'farmer' && room.letCards > 0 && player.hand.length <= room.letCards;
-  if (player.hand.length === 0 || isFarmerLetWin) {
+  const willWin = player.hand.length === 0 || isFarmerLetWin;
+  const playSfx = (pattern.type === 'bomb' || pattern.type === 'rocket')
+    ? 'bomb_sfx'
+    : (pattern.type.startsWith('airplane') ? 'plane_sfx' : 'card_play');
+  const warnClip = (!willWin && (player.hand.length === 1 || player.hand.length === 2))
+    ? `last${player.hand.length}`
+    : null;
+
+  io.to(ddzChannel(roomId)).emit('ddz_audio', {
+    voice: player.isAI ? 'bichon' : (player.voice || 'female'),
+    clip: getDdzPatternClip(pattern),
+    sfx: playSfx,
+    warnClip,
+    isAI: !!player.isAI
+  });
+
+  if (willWin) {
     endDdzRound(roomId, seatIndex);
     return { ok: true };
   }
@@ -728,6 +774,12 @@ function handleDdzPass(roomId, seatIndex) {
   player.lastPlayed = null;
   player.lastActionText = '不出';
   room.passCount++;
+
+  io.to(ddzChannel(roomId)).emit('ddz_audio', {
+    voice: player.isAI ? 'bichon' : (player.voice || 'female'),
+    clip: Math.random() < 0.5 ? 'pass' : 'pass2',
+    isAI: !!player.isAI
+  });
 
   room.currentTurnIndex = (seatIndex + 1) % n;
   if (room.currentTurnIndex === room.lastPlayIndex || room.passCount >= n - 1) {
@@ -1942,7 +1994,7 @@ io.on('connection', (socket) => {
   let userDdzName = null;
   let userDdzAvatar = null;
 
-  socket.on('ddz_join', ({ room, name, avatar }) => {
+  socket.on('ddz_join', ({ room, name, avatar, voice }) => {
     const nextRoom = (room || 'sweet520').trim() || 'sweet520';
     if (userDdzRoom && userDdzRoom !== nextRoom) {
       socket.leave(ddzChannel(userDdzRoom));
@@ -1950,6 +2002,7 @@ io.on('connection', (socket) => {
     userDdzRoom = nextRoom;
     userDdzName = (name || '牌神宝贝').trim().slice(0, 12) || '牌神宝贝';
     userDdzAvatar = avatar || '🐱';
+    const cleanVoice = (voice === 'male' || voice === 'female') ? voice : null;
 
     socket.join(ddzChannel(userDdzRoom));
 
@@ -1968,11 +2021,13 @@ io.on('connection', (socket) => {
       existingHuman.socketId = socket.id;
       existingHuman.avatar = userDdzAvatar;
       existingHuman.online = true;
+      if (cleanVoice) existingHuman.voice = cleanVoice;
       const seatMatch = dRoom.seats.find(s => s.id === existingHuman.id);
       if (seatMatch) {
         seatMatch.socketId = socket.id;
         seatMatch.avatar = userDdzAvatar;
         seatMatch.online = true;
+        if (cleanVoice) seatMatch.voice = cleanVoice;
       }
       if (dRoom.status === 'playing' || dRoom.status === 'bidding') {
         io.to(ddzChannel(userDdzRoom)).emit('ddz_partner_status', {
@@ -1987,6 +2042,7 @@ io.on('connection', (socket) => {
         socketId: socket.id,
         name: userDdzName,
         avatar: userDdzAvatar,
+        voice: cleanVoice || 'female',
         isReady: false,
         score: 0,
         online: true
@@ -1998,6 +2054,17 @@ io.on('connection', (socket) => {
       }
     }
 
+    broadcastDdzState(userDdzRoom);
+  });
+
+  socket.on('ddz_set_voice', ({ voice }) => {
+    if (!userDdzRoom || !ddzRooms[userDdzRoom]) return;
+    if (voice !== 'female' && voice !== 'male') return;
+    const dRoom = ddzRooms[userDdzRoom];
+    const human = dRoom.humans.find(h => h.socketId === socket.id || h.name === userDdzName);
+    if (human) human.voice = voice;
+    const seatMatch = dRoom.seats.find(s => !s.isAI && (s.socketId === socket.id || s.name === userDdzName));
+    if (seatMatch) seatMatch.voice = voice;
     broadcastDdzState(userDdzRoom);
   });
 

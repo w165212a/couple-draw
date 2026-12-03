@@ -3,169 +3,203 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>🃏 欢乐斗地主 · 奶油茶桌牌局</title>
+  <title>🃏 欢乐斗地主 · 横版奶油茶桌</title>
   <link rel="stylesheet" href="/css/doudizhu.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🃏</text></svg>">
 </head>
 <body>
-  <div class="tea-table-bg"></div>
-  <div class="tea-table-sunlight"></div>
+  <!-- 横版自适应根容器（手机锁竖屏时自动平滑横置为完整横版牌桌） -->
+  <div class="landscape-root" id="landscapeRoot">
+    <div class="tea-table-bg"></div>
+    <div class="tea-table-sunlight"></div>
 
-  <div class="ddz-app">
-    <!-- 顶部状态导航栏 -->
-    <header class="ddz-header">
-      <div class="header-left">
-        <a href="/" class="pill-btn" id="homeNavBtn" title="返回专属大厅">
-          <span>🏠</span>
-          <span>首页</span>
-        </a>
-        <button class="pill-btn" id="roomCopyBtn" title="复制链接发给对方一起开局">
-          <span>🗝️</span>
-          <span id="roomNameDisplay">分享牌桌</span>
-        </button>
-      </div>
-
-      <div class="header-right">
-        <span class="pill-badge mode-badge" id="modeBadge">1v1 二人局</span>
-        <span class="pill-badge mult-badge" id="multBadge">🔥 ×1</span>
-        <button class="pill-btn icon-only" id="soundToggleBtn" title="切换牌局音效">🔊</button>
-      </div>
-    </header>
-
-    <!-- 奶油木质茶桌主牌区 -->
-    <main class="tea-table-felt">
-      <!-- 顶部底牌 + 让牌栏 -->
-      <section class="top-meta-strip">
-        <div class="bottom-cards-box">
-          <span class="meta-label">底牌</span>
-          <div class="bottom-cards-slots" id="bottomCardsSlots">
-            <div class="mini-card-back">🐾</div>
-            <div class="mini-card-back">🐾</div>
-            <div class="mini-card-back">🐾</div>
-          </div>
+    <div class="ddz-app">
+      <!-- 紧凑顶部状态导航栏 -->
+      <header class="ddz-header">
+        <div class="header-left">
+          <a href="/" class="pill-btn" id="homeNavBtn" title="返回专属大厅">
+            <span>🏠</span>
+            <span>首页</span>
+          </a>
+          <button type="button" class="pill-btn" id="roomCopyBtn" title="复制链接发给对方一起开局">
+            <span>🗝️</span>
+            <span id="roomNameDisplay">分享牌桌</span>
+          </button>
         </div>
-        <div class="let-badge" id="letCardsBadge" style="display: none;">🎁 农民让 0 张</div>
-      </section>
 
-      <!-- 对手座席区（1v1 居中 1 位 / 三人局左右两位含 AI 小比熊） -->
-      <section class="opponents-row" id="opponentsArea">
-        <!-- JS 动态渲染 -->
-      </section>
+        <!-- 顶栏居中：底牌 3 张 + 倍率 + 让牌徽章 -->
+        <div class="header-center">
+          <div class="bottom-cards-box">
+            <span class="meta-label">底牌</span>
+            <div class="bottom-cards-slots" id="bottomCardsSlots">
+              <div class="mini-card-back">🐾</div>
+              <div class="mini-card-back">🐾</div>
+              <div class="mini-card-back">🐾</div>
+            </div>
+          </div>
+          <span class="pill-badge mult-badge" id="multBadge">🔥 ×1</span>
+          <span class="let-badge" id="letCardsBadge" style="display: none;">🎁 农民让 0 张</span>
+        </div>
 
-      <!-- 中央飘字特效 & 表情气泡 & 未开局准备区 -->
-      <section class="table-center-stage">
-        <div class="reaction-layer" id="reactionLayer"></div>
-        <div class="effect-banner" id="effectBanner" style="display: none;"></div>
-
-        <!-- 等待准备 / 模式切换卡片 -->
-        <div class="lobby-card" id="lobbyOverlayCard">
-          <div class="lobby-title">🃏 奶油茶桌斗地主</div>
-          <div class="lobby-subtitle" id="lobbyStatusTip">等待双人连线准备后立即发牌～</div>
-
-          <div class="mode-switch-group" id="modeSwitchGroup">
-            <button type="button" class="mode-btn active" data-mode="duo" id="modeDuoBtn">
-              <span class="mode-btn-title">💕 1v1 二人让牌局</span>
-              <span class="mode-btn-desc">去掉3和4共46张 · 抢地主翻倍+让牌</span>
+        <div class="header-right">
+          <span class="pill-badge mode-badge" id="modeBadge">1v1 二人局</span>
+          <div class="sound-menu-wrap">
+            <button type="button" class="pill-btn sound-trigger-btn" id="soundMenuBtn" title="背景音与念牌语音设置">
+              <span id="soundBtnIcon">🔊</span>
+              <span>声音</span>
             </button>
-            <button type="button" class="mode-btn" data-mode="trio_ai" id="modeTrioBtn">
-              <span class="mode-btn-title">🐶 2人 + AI小比熊</span>
-              <span class="mode-btn-desc">完整54张 · 可联手斗AI也能1打2</span>
-            </button>
+            <!-- 声音控制独立浮层 -->
+            <div class="sound-panel" id="soundPanel" style="display: none;">
+              <div class="sound-panel-row">
+                <span class="sound-label">🎵 背景音乐</span>
+                <button type="button" class="switch-pill is-on" id="bgmToggleBtn">开启</button>
+              </div>
+              <div class="sound-panel-row">
+                <span class="sound-label">🗣️ 语音与音效</span>
+                <button type="button" class="switch-pill is-on" id="sfxToggleBtn">开启</button>
+              </div>
+              <div class="sound-voice-section">
+                <div class="sound-voice-title">🎙️ 我的念牌声线（双方均可听见）</div>
+                <div class="voice-btn-group">
+                  <button type="button" class="voice-opt active" data-voice="female" id="voiceFemaleBtn">👧 甜美女声</button>
+                  <button type="button" class="voice-opt" data-voice="male" id="voiceMaleBtn">👦 爽朗男声</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- 横版奶油木质茶桌主牌区 -->
+      <main class="tea-table-felt">
+        <!-- 上半桌：对手座席 + 对手大号出牌区 -->
+        <section class="opponents-row" id="opponentsArea">
+          <!-- JS 动态渲染：1v1 居中，三人局左右分列 -->
+        </section>
+
+        <!-- 中央舞台：特效横幅、表情气泡、我方出牌大牌展示、准备卡片 -->
+        <section class="table-center-stage">
+          <div class="reaction-layer" id="reactionLayer"></div>
+          <div class="effect-banner" id="effectBanner" style="display: none;"></div>
+
+          <!-- 紧凑横版等待准备 / 模式切换卡片 -->
+          <div class="lobby-card" id="lobbyOverlayCard">
+            <div class="lobby-left-col">
+              <div class="lobby-title">🃏 奶油茶桌斗地主</div>
+              <div class="lobby-subtitle" id="lobbyStatusTip">等待双人连线准备后立即发牌～</div>
+              <div class="ready-players-list" id="readyPlayersList"></div>
+            </div>
+            <div class="lobby-right-col">
+              <div class="mode-switch-group" id="modeSwitchGroup">
+                <button type="button" class="mode-btn active" data-mode="duo" id="modeDuoBtn">
+                  <span class="mode-btn-title">💕 1v1 二人让牌局</span>
+                  <span class="mode-btn-desc">去3/4共46张 · 抢地主让牌翻倍</span>
+                </button>
+                <button type="button" class="mode-btn" data-mode="trio_ai" id="modeTrioBtn">
+                  <span class="mode-btn-title">🐶 2人 + AI小比熊</span>
+                  <span class="mode-btn-desc">54张经典局 · 小比熊萌童声上桌</span>
+                </button>
+              </div>
+              <button type="button" class="ready-primary-btn" id="readyBtn">❤️ 我准备好了</button>
+            </div>
           </div>
 
-          <div class="ready-players-list" id="readyPlayersList"></div>
+          <!-- 我方打出的大号牌展示区 -->
+          <div class="my-played-zone" id="myPlayedZone" style="display: none;"></div>
+        </section>
 
-          <button type="button" class="ready-primary-btn" id="readyBtn">❤️ 我准备好了</button>
-        </div>
-
-        <!-- 我方最近一次出的牌预览区 -->
-        <div class="my-played-zone" id="myPlayedZone" style="display: none;"></div>
-      </section>
-
-      <!-- 玩家操作控制与互动表情条 -->
-      <section class="player-control-dock">
-        <div class="my-status-row">
-          <div class="my-identity">
-            <span class="my-avatar" id="myAvatarDisplay">🐱</span>
-            <span class="my-name" id="myNameDisplay">我</span>
-            <span class="role-pill" id="myRoleBadge" style="display: none;">农民</span>
-            <span class="score-pill" id="myScoreDisplay">🏆 0</span>
+        <!-- 单行紧凑玩家操控栏 -->
+        <section class="player-control-dock">
+          <div class="dock-left">
+            <div class="my-identity">
+              <span class="my-avatar" id="myAvatarDisplay">🐱</span>
+              <span class="my-name" id="myNameDisplay">我</span>
+              <span class="role-pill" id="myRoleBadge" style="display: none;">农民</span>
+              <span class="score-pill" id="myScoreDisplay">🏆 0</span>
+            </div>
+            <div class="selection-hint" id="selectionStatus">点选或按住手牌横向滑动选牌~</div>
           </div>
-          <div class="selection-hint" id="selectionStatus">点选或按住手牌横向滑动选牌~</div>
+
+          <div class="dock-center">
+            <!-- 叫/抢地主操作组 -->
+            <div class="action-buttons-row" id="bidControls" style="display: none;">
+              <button type="button" class="act-btn act-pass" id="bidPassBtn">不叫</button>
+              <button type="button" class="act-btn act-primary" id="bidAcceptBtn">👑 叫地主</button>
+            </div>
+
+            <!-- 出牌操作组 -->
+            <div class="action-buttons-row" id="playControls" style="display: none;">
+              <button type="button" class="act-btn act-pass" id="playPassBtn">不出</button>
+              <button type="button" class="act-btn act-hint" id="hintBtn">💡 提示</button>
+              <button type="button" class="act-btn act-clear" id="clearSelBtn">🔄 重选</button>
+              <button type="button" class="act-btn act-primary" id="playBtn">✨ 出牌</button>
+            </div>
+          </div>
+
+          <div class="dock-right">
+            <button type="button" class="act-btn react-trigger-btn" id="reactionToggleBtn">😄 表情</button>
+            <div class="reaction-popover" id="reactionPopover" style="display: none;">
+              <button type="button" class="react-pill" data-emoji="🐾" data-text="快出牌呀~">🐾 催催</button>
+              <button type="button" class="react-pill" data-emoji="👏" data-text="太厉害啦！">👏 厉害</button>
+              <button type="button" class="react-pill" data-emoji="💣" data-text="小心我的炸弹哦">💣 小心</button>
+              <button type="button" class="react-pill" data-emoji="🥺" data-text="放我一马嘛~">🥺 放水</button>
+              <button type="button" class="react-pill" data-emoji="🐶" data-text="小比熊加油！">🐶 冲呀</button>
+              <button type="button" class="react-pill" data-emoji="💕" data-text="贴贴好运来">💕 贴贴</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 底部超大单排叠放手牌区 -->
+        <section class="my-hand-wrap" id="myHandWrap">
+          <div class="my-hand-cards" id="myHandContainer">
+            <!-- JS 动态生成手绘风大号扑克牌 -->
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 横版紧凑结算弹窗（无惩罚转盘） -->
+    <div class="modal-overlay" id="endModal" style="display: none;">
+      <div class="modal-dialog end-dialog">
+        <div class="end-dialog-grid">
+          <div class="end-left-col">
+            <div class="end-emoji" id="endEmoji">🎉</div>
+            <div class="end-title" id="endTitle">大获全胜！</div>
+            <div class="end-subtitle" id="endSubtitle">地主胜 · 最终倍率 ×4</div>
+            <div class="coin-reward-pill" id="coinRewardPill">🦴 已为小比熊赚取 +30 骨头币！</div>
+            <div class="end-actions-row">
+              <button type="button" class="modal-btn cancel" id="switchModeBtn">🔀 切换模式</button>
+              <button type="button" class="modal-btn primary" id="restartBtn">🔄 再来一局</button>
+            </div>
+          </div>
+          <div class="end-right-col">
+            <div class="end-scores-grid" id="endScoresGrid"></div>
+            <div class="end-hands-box" id="endHandsBox">
+              <div class="end-hands-title">🃏 本局剩余明牌复盘</div>
+              <div id="endHandsList"></div>
+            </div>
+          </div>
         </div>
-
-        <!-- 叫/抢地主操作组 -->
-        <div class="action-buttons-row" id="bidControls" style="display: none;">
-          <button type="button" class="act-btn act-pass" id="bidPassBtn">不叫</button>
-          <button type="button" class="act-btn act-primary" id="bidAcceptBtn">👑 叫地主</button>
-        </div>
-
-        <!-- 出牌操作组 -->
-        <div class="action-buttons-row" id="playControls" style="display: none;">
-          <button type="button" class="act-btn act-pass" id="playPassBtn">不出</button>
-          <button type="button" class="act-btn act-hint" id="hintBtn">💡 提示</button>
-          <button type="button" class="act-btn act-clear" id="clearSelBtn">🔄 重选</button>
-          <button type="button" class="act-btn act-primary" id="playBtn">✨ 出牌</button>
-        </div>
-
-        <!-- 可爱互动表情包快捷条 -->
-        <div class="reaction-bar" id="reactionBar">
-          <button type="button" class="react-pill" data-emoji="🐾" data-text="快出牌呀~">🐾 催催</button>
-          <button type="button" class="react-pill" data-emoji="👏" data-text="太厉害啦！">👏 厉害</button>
-          <button type="button" class="react-pill" data-emoji="💣" data-text="小心我的炸弹哦">💣 小心</button>
-          <button type="button" class="react-pill" data-emoji="🥺" data-text="放我一马嘛~">🥺 放水</button>
-          <button type="button" class="react-pill" data-emoji="🐶" data-text="小比熊加油！">🐶 冲呀</button>
-          <button type="button" class="react-pill" data-emoji="💕" data-text="贴贴好运来">💕 贴贴</button>
-        </div>
-      </section>
-
-      <!-- 底部扇形叠排手牌区 -->
-      <section class="my-hand-wrap" id="myHandWrap">
-        <div class="my-hand-cards" id="myHandContainer">
-          <!-- JS 动态生成手绘扑克牌 -->
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <!-- 结算弹窗（清爽战报 + 骨头币联动 + 明牌复盘，无转盘） -->
-  <div class="modal-overlay" id="endModal" style="display: none;">
-    <div class="modal-dialog end-dialog">
-      <div class="end-emoji" id="endEmoji">🎉</div>
-      <div class="end-title" id="endTitle">大获全胜！</div>
-      <div class="end-subtitle" id="endSubtitle">地主胜 · 最终倍率 ×4</div>
-      <div class="coin-reward-pill" id="coinRewardPill">🦴 已为小比熊赚取 +30 骨头币！</div>
-
-      <div class="end-scores-grid" id="endScoresGrid"></div>
-
-      <div class="end-hands-box" id="endHandsBox">
-        <div class="end-hands-title">🃏 本局剩余明牌复盘</div>
-        <div id="endHandsList"></div>
-      </div>
-
-      <div class="end-actions-row">
-        <button type="button" class="modal-btn cancel" id="switchModeBtn">🔀 切换模式</button>
-        <button type="button" class="modal-btn primary" id="restartBtn">🔄 再来一局</button>
       </div>
     </div>
-  </div>
 
-  <!-- 首次进房昵称头像选择弹窗 -->
-  <div class="modal-overlay" id="playerModal" style="display: none;">
-    <div class="modal-dialog">
-      <div class="end-emoji">🃏</div>
-      <div class="modal-title">欢迎来到奶油茶桌斗地主</div>
-      <div class="modal-desc">选个头像并写上你的名字，准备发牌开局吧～</div>
-      <div class="avatar-grid" id="avatarGrid">
-        <button type="button" class="avatar-btn active" data-avatar="🐱">🐱</button>
-        <button type="button" class="avatar-btn" data-avatar="🐶">🐶</button>
-        <button type="button" class="avatar-btn" data-avatar="🐰">🐰</button>
-        <button type="button" class="avatar-btn" data-avatar="🐻">🐻</button>
-        <button type="button" class="avatar-btn" data-avatar="🐼">🐼</button>
-        <button type="button" class="avatar-btn" data-avatar="🦊">🦊</button>
+    <!-- 首次进房昵称头像选择弹窗 -->
+    <div class="modal-overlay" id="playerModal" style="display: none;">
+      <div class="modal-dialog">
+        <div class="end-emoji">🃏</div>
+        <div class="modal-title">欢迎来到奶油茶桌斗地主</div>
+        <div class="modal-desc">选个头像并写上你的名字，横屏大牌即刻开局～</div>
+        <div class="avatar-grid" id="avatarGrid">
+          <button type="button" class="avatar-btn active" data-avatar="🐱">🐱</button>
+          <button type="button" class="avatar-btn" data-avatar="🐶">🐶</button>
+          <button type="button" class="avatar-btn" data-avatar="🐰">🐰</button>
+          <button type="button" class="avatar-btn" data-avatar="🐻">🐻</button>
+          <button type="button" class="avatar-btn" data-avatar="🐼">🐼</button>
+          <button type="button" class="avatar-btn" data-avatar="🦊">🦊</button>
+        </div>
+        <input type="text" class="modal-input" id="playerNameInput" placeholder="输入你的昵称" maxlength="12">
+        <button type="button" class="modal-btn primary" id="confirmPlayerBtn" style="width: 100%;">入座牌桌 💕</button>
       </div>
-      <input type="text" class="modal-input" id="playerNameInput" placeholder="输入你的昵称" maxlength="12">
-      <button type="button" class="modal-btn primary" id="confirmPlayerBtn" style="width: 100%;">入座牌桌 💕</button>
     </div>
   </div>
 
