@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { createClient } = require('@supabase/supabase-js');
 
 // ==================== 商品目录与成长配置 ====================
@@ -188,10 +190,93 @@ function computeLevelInfo(exp) {
   };
 }
 
-// ==================== Supabase 与内存兜底初始化 ====================
+// ==================== Supabase 与本地硬盘持久化初始化 ====================
+const storageModeEnv = (process.env.STORAGE_MODE || '').trim().toLowerCase();
 const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
-const supabaseKey = (process.env.SUPABASE_SERVICE_KEY || '').trim();
-const useSupabase = Boolean(supabaseUrl && supabaseKey);
+const supabaseKey = (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const useSupabase = storageModeEnv !== 'file' && Boolean(supabaseUrl && supabaseKey);
+const dataFilePath = (process.env.DATA_FILE || '').trim() || path.join(__dirname, 'data', 'store.json');
+
+// 本地内存缓存（当启用本地硬盘存档时与 store.json 双向同步）
+const memoryPets = new Map();
+const memoryLogs = new Map();
+const memoryGallery = new Map();
+let memoryLogSeq = 1;
+let persistQueue = Promise.resolve();
+
+function loadFileStore() {
+  try {
+    fs.mkdirSync(path.dirname(dataFilePath), { recursive: true });
+    if (fs.existsSync(dataFilePath)) {
+      const raw = fs.readFileSync(dataFilePath, 'utf8');
+      if (raw && raw.trim()) {
+        const parsed = JSON.parse(raw);
+        let maxId = 0;
+
+        if (parsed && parsed.pets && typeof parsed.pets === 'object') {
+          for (const [roomId, row] of Object.entries(parsed.pets)) {
+            if (row && typeof row === 'object') {
+              memoryPets.set(roomId, row);
+            }
+          }
+        }
+        if (parsed && parsed.logs && typeof parsed.logs === 'object') {
+          for (const [roomId, list] of Object.entries(parsed.logs)) {
+            if (Array.isArray(list)) {
+              memoryLogs.set(roomId, list);
+              for (const item of list) {
+                const n = Number(item && item.id);
+                if (Number.isFinite(n) && n > maxId) maxId = n;
+              }
+            }
+          }
+        }
+        if (parsed && parsed.gallery && typeof parsed.gallery === 'object') {
+          for (const [roomId, list] of Object.entries(parsed.gallery)) {
+            if (Array.isArray(list)) {
+              memoryGallery.set(roomId, list);
+              for (const item of list) {
+                const n = Number(item && item.id);
+                if (Number.isFinite(n) && n > maxId) maxId = n;
+              }
+            }
+          }
+        }
+
+        const parsedSeq = Number(parsed && parsed.seq);
+        memoryLogSeq = Math.max(1, Number.isFinite(parsedSeq) ? parsedSeq : 1, maxId + 1);
+      }
+    }
+  } catch (err) {
+    console.error('❌ 读取本地存档失败，将备份损坏文件后重新初始化:', err.message);
+    try {
+      if (fs.existsSync(dataFilePath)) {
+        fs.renameSync(dataFilePath, `${dataFilePath}.bak.${Date.now()}`);
+      }
+    } catch (_) {}
+  }
+  console.log(`💾 电子宠物与画册已启用本地硬盘永久存档: ${dataFilePath} (已加载 ${memoryPets.size} 个房间)`);
+}
+
+function persistFileStore() {
+  if (useSupabase) return Promise.resolve();
+  const runWrite = async () => {
+    await fs.promises.mkdir(path.dirname(dataFilePath), { recursive: true });
+    const snapshot = {
+      version: 1,
+      seq: memoryLogSeq,
+      pets: Object.fromEntries(memoryPets),
+      logs: Object.fromEntries(memoryLogs),
+      gallery: Object.fromEntries(memoryGallery)
+    };
+    const tmpPath = `${dataFilePath}.tmp`;
+    await fs.promises.writeFile(tmpPath, JSON.stringify(snapshot), 'utf8');
+    await fs.promises.rename(tmpPath, dataFilePath);
+  };
+  const next = persistQueue.then(runWrite, runWrite);
+  persistQueue = next.catch(() => {});
+  return next;
+}
 
 let supabase = null;
 if (useSupabase) {
@@ -203,14 +288,8 @@ if (useSupabase) {
   });
   console.log('☁️ 电子宠物已启用 Supabase 云端永久存档');
 } else {
-  console.log('💾 未检测到 Supabase 环境变量，电子宠物暂时使用本地内存存档模式');
+  loadFileStore();
 }
-
-// 本地开发无环境变量时的内存降级存储
-const memoryPets = new Map();
-const memoryLogs = new Map();
-const memoryGallery = new Map();
-let memoryLogSeq = 1;
 
 // 按 roomId 进行轻量异步互斥锁，避免双人并发操作互相覆盖
 const roomQueues = new Map();
@@ -330,6 +409,7 @@ async function dbFetchPet(roomId) {
 async function dbInsertPet(petRow) {
   if (!useSupabase) {
     memoryPets.set(petRow.room_id, { ...petRow });
+    await persistFileStore();
     return memoryPets.get(petRow.room_id);
   }
   const { data, error } = await supabase
@@ -352,6 +432,7 @@ async function dbUpdatePet(roomId, patch) {
     const existing = memoryPets.get(roomId) || createDefaultPetRow(roomId);
     const updated = { ...existing, ...cleanPatch };
     memoryPets.set(roomId, updated);
+    await persistFileStore();
     return updated;
   }
 
@@ -399,6 +480,7 @@ async function dbInsertLog(roomId, actorName, actorAvatar, actionType, message) 
     list.unshift(saved);
     if (list.length > 50) list.length = 50;
     memoryLogs.set(roomId, list);
+    await persistFileStore();
     return saved;
   }
 
@@ -920,6 +1002,7 @@ async function saveGalleryItem(roomId, payload = {}) {
       list.unshift(row);
       if (list.length > 60) list.length = 60;
       memoryGallery.set(safeRoom, list);
+      await persistFileStore();
       return parseGalleryRow(row);
     }
 
@@ -976,7 +1059,11 @@ async function deleteGalleryItem(roomId, itemId) {
     const list = memoryGallery.get(safeRoom) || [];
     const next = list.filter(item => Number(item.id) !== numericId);
     memoryGallery.set(safeRoom, next);
-    return next.length < list.length;
+    const deleted = next.length < list.length;
+    if (deleted) {
+      await persistFileStore();
+    }
+    return deleted;
   }
 
   const { error } = await supabase
@@ -1102,7 +1189,7 @@ async function saveGomokuPunishments(roomId, list) {
  */
 async function checkHealth() {
   if (!useSupabase) {
-    return { storage: 'memory', ok: true, count: memoryPets.size };
+    return { storage: 'file', ok: true, count: memoryPets.size };
   }
   try {
     const { error } = await supabase
