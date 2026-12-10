@@ -830,14 +830,25 @@ function scheduleDdzAITurn(roomId) {
     } else if (curRoom.status === 'playing') {
       const prevPlay = curRoom.lastPlayIndex === seatIdx ? null : curRoom.lastPlay;
       const lastPlayer = curRoom.lastPlayIndex !== null ? curRoom.seats[curRoom.lastPlayIndex] : null;
+      const getEffectiveLen = (s) => {
+        const len = s && Array.isArray(s.hand) ? s.hand.length : 17;
+        if (curRoom.mode === 'duo' && s && s.role === 'farmer' && curRoom.letCards > 0) {
+          return Math.max(1, len - curRoom.letCards);
+        }
+        return len;
+      };
       const enemyCounts = curRoom.seats
         .filter(s => s.role !== aiSeat.role)
-        .map(s => s.hand.length);
+        .map(getEffectiveLen);
       const decision = ddzEngine.decideAIPlay(aiSeat.hand, prevPlay, {
+        mode: curRoom.mode,
         playerRole: aiSeat.role,
         lastPlayerRole: lastPlayer ? lastPlayer.role : null,
         lastPlayerHandCount: lastPlayer ? lastPlayer.hand.length : 17,
-        enemyMinHandCount: enemyCounts.length > 0 ? Math.min(...enemyCounts) : 17
+        lastPlayerEffectiveCards: lastPlayer ? getEffectiveLen(lastPlayer) : 17,
+        enemyMinHandCount: enemyCounts.length > 0 ? Math.min(...enemyCounts) : 17,
+        enemyMinEffectiveCards: enemyCounts.length > 0 ? Math.min(...enemyCounts) : 17,
+        letCards: curRoom.letCards || 0
       });
 
       if (decision.quip) {

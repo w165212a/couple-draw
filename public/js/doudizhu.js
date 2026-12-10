@@ -74,6 +74,7 @@ let ddzState = null;
 let selectedIds = new Set();
 let cachedHints = [];
 let hintCycleIdx = 0;
+let currentHintMeta = null;
 let effectTimer = null;
 
 // ==================== 轻量语音 & 欢快BGM音频管理器 ====================
@@ -289,143 +290,33 @@ function canBeat(nextPat, prevPat) {
   return nextPat.type === prevPat.type && nextPat.length === prevPat.length && nextPat.mainRank > prevPat.mainRank;
 }
 
-function findClientHints(hand, prevPat) {
-  if (!hand || hand.length === 0) return [];
-  const map = new Map();
-  [...hand].sort((a, b) => a.rank - b.rank).forEach(c => {
-    if (!map.has(c.rank)) map.set(c.rank, []);
-    map.get(c.rank).push(c);
-  });
-  const ranks = Array.from(map.keys()).sort((a, b) => a - b);
-  const bombs = new Set(ranks.filter(r => map.get(r).length === 4));
-  const hasRocket = map.has(16) && map.has(17);
-  const results = [];
-  const seen = new Set();
-  const push = (cards) => {
-    if (!cards || cards.length === 0) return;
-    const s = sortCards(cards);
-    const k = s.map(c => c.id).join(',');
-    if (!seen.has(k)) { seen.add(k); results.push(s); }
-  };
-
-  const takeS = (ex, need) => {
-    const p = [];
-    for (const sz of [1, 2, 3]) {
-      for (const r of ranks) {
-        if (!ex.has(r) && r < 16 && map.get(r).length === sz) {
-          for (const c of map.get(r)) { p.push(c); if (p.length === need) return p; }
-        }
-      }
-    }
-    for (const r of ranks) {
-      if (!ex.has(r)) for (const c of map.get(r)) { if (!p.includes(c)) { p.push(c); if (p.length === need) return p; } }
-    }
-    return null;
-  };
-  const takeP = (ex, need) => {
-    const ps = [];
-    for (const sz of [2, 3]) {
-      for (const r of ranks) {
-        if (!ex.has(r) && r < 16 && map.get(r).length === sz) {
-          ps.push(map.get(r).slice(0, 2));
-          if (ps.length === need) return ps.flat();
-        }
-      }
-    }
-    return null;
-  };
-
-  const whole = analyzeCards(hand);
-  if (whole && canBeat(whole, prevPat)) push(hand);
-
-  if (!prevPat) {
-    const singleCands = ranks.filter(r => r <= 14 && !bombs.has(r));
-    for (let i = 0; i < singleCands.length; i++) {
-      const seq = [map.get(singleCands[i])[0]];
-      for (let j = i + 1; j < singleCands.length; j++) {
-        if (singleCands[j] === singleCands[j - 1] + 1) {
-          seq.push(map.get(singleCands[j])[0]);
-          if (seq.length >= 5) push([...seq]);
-        } else break;
-      }
-    }
-    for (const r of ranks) {
-      if (map.get(r).length === 3) {
-        const s1 = takeS(new Set([r]), 1);
-        if (s1) push([...map.get(r), ...s1]);
-        const p1 = takeP(new Set([r]), 1);
-        if (p1) push([...map.get(r), ...p1]);
-        push(map.get(r));
-      }
-    }
-    for (const r of ranks) if (map.get(r).length === 2) push(map.get(r));
-    for (const r of ranks) if (map.get(r).length === 1 && !(hasRocket && r >= 16)) push([map.get(r)[0]]);
-    if (results.length === 0) for (const r of ranks) push(map.get(r));
-    return results;
+function getEffectiveCardCount(seat, state) {
+  const count = Number(seat && seat.cardCount) || 0;
+  if (state && state.mode === 'duo' && seat && seat.role === 'farmer' && Number(state.letCards) > 0) {
+    return Math.max(1, count - Number(state.letCards));
   }
+  return count;
+}
 
-  const { type, mainRank, length } = prevPat;
-  if (type === 'single') {
-    for (const sz of [1, 2, 3]) {
-      for (const r of ranks) {
-        if (r > mainRank && !bombs.has(r) && map.get(r).length === sz && !(hasRocket && r >= 16)) {
-          push([map.get(r)[0]]);
-        }
-      }
-    }
-    for (const r of [16, 17]) if (r > mainRank && map.has(r)) push([map.get(r)[0]]);
-  } else if (type === 'pair') {
-    for (const sz of [2, 3]) {
-      for (const r of ranks) if (r > mainRank && !bombs.has(r) && map.get(r).length === sz) push(map.get(r).slice(0, 2));
-    }
-  } else if (type === 'triple') {
-    for (const r of ranks) if (r > mainRank && !bombs.has(r) && map.get(r).length === 3) push(map.get(r));
-  } else if (type === 'triple_one') {
-    for (const r of ranks) if (r > mainRank && !bombs.has(r) && map.get(r).length === 3) {
-      const k = takeS(new Set([r]), 1); if (k) push([...map.get(r), ...k]);
-    }
-  } else if (type === 'triple_pair') {
-    for (const r of ranks) if (r > mainRank && !bombs.has(r) && map.get(r).length === 3) {
-      const k = takeP(new Set([r]), 1); if (k) push([...map.get(r), ...k]);
-    }
-  } else if (type === 'straight') {
-    const sRanks = ranks.filter(r => r > mainRank && r <= 14 && !bombs.has(r));
-    for (let i = 0; i <= sRanks.length - length; i++) {
-      const sl = sRanks.slice(i, i + length);
-      if (isConsecutive(sl)) push(sl.map(r => map.get(r)[0]));
-    }
-  } else if (type === 'double_straight') {
-    const pRanks = ranks.filter(r => r > mainRank && r <= 14 && !bombs.has(r) && map.get(r).length >= 2);
-    for (let i = 0; i <= pRanks.length - length; i++) {
-      const sl = pRanks.slice(i, i + length);
-      if (isConsecutive(sl)) push(sl.flatMap(r => map.get(r).slice(0, 2)));
-    }
-  } else if (type === 'airplane' || type === 'airplane_single' || type === 'airplane_pair') {
-    const tRanks = ranks.filter(r => r > mainRank && r <= 14 && map.get(r).length >= 3);
-    for (let i = 0; i <= tRanks.length - length; i++) {
-      const sl = tRanks.slice(i, i + length);
-      if (!isConsecutive(sl)) continue;
-      const body = sl.flatMap(r => map.get(r).slice(0, 3));
-      const ex = new Set(sl);
-      if (type === 'airplane') push(body);
-      else if (type === 'airplane_single') { const k = takeS(ex, length); if (k) push([...body, ...k]); }
-      else { const k = takeP(ex, length); if (k) push([...body, ...k]); }
-    }
-  } else if (type === 'four_two_single') {
-    for (const r of ranks) if (r > mainRank && map.get(r).length === 4) {
-      const k = takeS(new Set([r]), 2); if (k) push([...map.get(r), ...k]);
-    }
-  } else if (type === 'four_two_pair') {
-    for (const r of ranks) if (r > mainRank && map.get(r).length === 4) {
-      const k = takeP(new Set([r]), 2); if (k) push([...map.get(r), ...k]);
-    }
-  }
+function buildSmartHintContext() {
+  if (!ddzState) return {};
+  const seats = Array.isArray(ddzState.seats) ? ddzState.seats : [];
+  const mySeat = seats.find(s => s.id === ddzState.myId) || {};
+  const lastSeat = seats.find(s => s.id === ddzState.lastPlayId) || null;
+  const myRole = mySeat.role || 'farmer';
+  const enemies = seats.filter(s => s.id !== ddzState.myId && s.role !== myRole);
+  const enemyMinEffectiveCards = enemies.length > 0
+    ? Math.min(...enemies.map(s => getEffectiveCardCount(s, ddzState)))
+    : 17;
 
-  if (type !== 'rocket') {
-    for (const r of ranks) if (map.get(r).length === 4 && (type !== 'bomb' || r > mainRank)) push(map.get(r));
-  }
-  if (hasRocket) push([map.get(16)[0], map.get(17)[0]]);
-  return results;
+  return {
+    mode: ddzState.mode || 'duo',
+    myRole,
+    lastPlayerRole: lastSeat ? lastSeat.role : null,
+    letCards: Number(ddzState.letCards) || 0,
+    enemyMinEffectiveCards,
+    lastPlayerEffectiveCards: lastSeat ? getEffectiveCardCount(lastSeat, ddzState) : 17
+  };
 }
 
 // ==================== 初始化与连接 ====================
@@ -594,11 +485,13 @@ function initBindings() {
 
   playPassBtn.addEventListener('click', () => {
     selectedIds.clear();
+    currentHintMeta = null;
     socket.emit('ddz_pass');
   });
 
   clearSelBtn.addEventListener('click', () => {
     selectedIds.clear();
+    currentHintMeta = null;
     updateSelectionUI();
   });
 
@@ -606,14 +499,38 @@ function initBindings() {
     if (!ddzState || !ddzState.myHand) return;
     const isFree = !ddzState.lastPlay || ddzState.lastPlayId === ddzState.myId;
     const prevPat = isFree ? null : ddzState.lastPlay;
-    cachedHints = findClientHints(ddzState.myHand, prevPat);
+    const smartRes = window.DdzSmart.getSmartHints(ddzState.myHand, prevPat, buildSmartHintContext());
+    cachedHints = smartRes.hints || [];
     if (cachedHints.length === 0) {
+      selectedIds.clear();
+      currentHintMeta = null;
+      updateSelectionUI();
       showToast('没有能大过上家的牌哦，点击【不出】过牌吧~');
       return;
     }
-    const chosen = cachedHints[hintCycleIdx % cachedHints.length];
+
+    if (smartRes.recommendPass && hintCycleIdx === 0) {
+      selectedIds.clear();
+      currentHintMeta = { passAdvice: smartRes.passReason };
+      hintCycleIdx = 1;
+      DdzAudio.playSfx('card_select');
+      updateSelectionUI();
+      showToast('🤝 队友牌很好，建议先点【不出】；再点一次提示可看压牌');
+      return;
+    }
+
+    const offset = smartRes.recommendPass ? 1 : 0;
+    const actualIdx = (hintCycleIdx - offset) % cachedHints.length;
+    const chosenItem = cachedHints[actualIdx];
     hintCycleIdx++;
-    selectedIds = new Set(chosen.map(c => c.id));
+
+    selectedIds = new Set(chosenItem.cards.map(c => c.id));
+    currentHintMeta = {
+      index: actualIdx + 1,
+      total: cachedHints.length,
+      reason: chosenItem.reason,
+      label: chosenItem.pattern.label
+    };
     DdzAudio.playSfx('card_select');
     updateSelectionUI();
   });
@@ -636,6 +553,7 @@ function initBindings() {
     }
     socket.emit('ddz_play', { cardIds: Array.from(selectedIds) });
     selectedIds.clear();
+    currentHintMeta = null;
   });
 
   reactionToggleBtn.addEventListener('click', (e) => {
@@ -683,6 +601,7 @@ function initBindings() {
     if (isStart) dragTargetState = !selectedIds.has(cid);
     if (dragTargetState) selectedIds.add(cid);
     else selectedIds.delete(cid);
+    currentHintMeta = null;
     DdzAudio.playSfx('card_select');
     updateSelectionUI();
   };
@@ -714,6 +633,7 @@ function initBindings() {
 socket.on('ddz_state', (state) => {
   ddzState = state;
   hintCycleIdx = 0;
+  currentHintMeta = null;
 
   const handIdSet = new Set((state.myHand || []).map(c => c.id));
   for (const sid of Array.from(selectedIds)) {
@@ -1026,7 +946,11 @@ function updateSelectionUI() {
     const isFree = !ddzState.lastPlay || ddzState.lastPlayId === ddzState.myId;
     if (pat && canBeat(pat, isFree ? null : ddzState.lastPlay)) {
       selectionStatus.className = 'selection-hint is-valid';
-      selectionStatus.textContent = `✨ 可出：${pat.label}（${chosen.length}张）`;
+      if (currentHintMeta && currentHintMeta.reason) {
+        selectionStatus.textContent = `💡 推荐 ${currentHintMeta.index}/${currentHintMeta.total} · ${pat.label}（${currentHintMeta.reason}）`;
+      } else {
+        selectionStatus.textContent = `✨ 可出：${pat.label}（${chosen.length}张）`;
+      }
     } else if (pat) {
       selectionStatus.className = 'selection-hint';
       selectionStatus.textContent = `已选：${pat.label}（暂未大过上家）`;
@@ -1034,6 +958,9 @@ function updateSelectionUI() {
       selectionStatus.className = 'selection-hint';
       selectionStatus.textContent = `已选 ${chosen.length} 张牌，可继续点选或横滑`;
     }
+  } else if (currentHintMeta && currentHintMeta.passAdvice && ddzState.currentTurnId === ddzState.myId) {
+    selectionStatus.className = 'selection-hint is-valid';
+    selectionStatus.textContent = currentHintMeta.passAdvice;
   } else if (ddzState.currentTurnId === ddzState.myId) {
     selectionStatus.className = 'selection-hint is-valid';
     selectionStatus.textContent = (!ddzState.lastPlay || ddzState.lastPlayId === ddzState.myId)

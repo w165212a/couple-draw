@@ -1,6 +1,8 @@
 // 欢乐斗地主核心规则引擎 & 小比熊 AI 决策模块
 // 支持模式：duo（1v1 欢乐二人让牌局，46张去3/4） & trio_ai（2人 + 小比熊AI三人经典局，54张）
 
+const ddzSmart = require('./public/js/ddzSmart');
+
 const SUITS = ['S', 'H', 'C', 'D']; // 黑桃、红桃、梅花、方块
 const SUIT_WEIGHT = { J: 5, S: 4, H: 3, C: 2, D: 1 };
 
@@ -242,251 +244,13 @@ function canBeat(nextPattern, prevPattern) {
   );
 }
 
-function groupByRankAsc(hand) {
-  const map = new Map();
-  const sortedAsc = [...hand].sort((a, b) => a.rank - b.rank || (SUIT_WEIGHT[a.suit] || 0) - (SUIT_WEIGHT[b.suit] || 0));
-  for (const c of sortedAsc) {
-    if (!map.has(c.rank)) map.set(c.rank, []);
-    map.get(c.rank).push(c);
-  }
-  return map;
-}
-
-function takeKickers(map, excludeRanks, needSingles) {
-  const picked = [];
-  // 先从单张中拿，再从对子中拆（尽量不拆三张、炸弹、王）
-  for (const maxGroupSize of [1, 2, 3]) {
-    for (const [r, arr] of map.entries()) {
-      if (excludeRanks.has(r) || r >= 16) continue;
-      if (arr.length === maxGroupSize) {
-        for (const c of arr) {
-          picked.push(c);
-          if (picked.length === needSingles) return picked;
-        }
-      }
-    }
-  }
-  // 实在不够，允许拿王（不拆双王同时拿，或最后补）
-  for (const [r, arr] of map.entries()) {
-    if (excludeRanks.has(r)) continue;
-    for (const c of arr) {
-      if (!picked.includes(c)) {
-        picked.push(c);
-        if (picked.length === needSingles) return picked;
-      }
-    }
-  }
-  return picked.length === needSingles ? picked : null;
-}
-
-function takePairKickers(map, excludeRanks, needPairs) {
-  const pairs = [];
-  for (const exactSize of [2, 3]) {
-    for (const [r, arr] of map.entries()) {
-      if (excludeRanks.has(r) || r >= 16) continue;
-      if (arr.length === exactSize) {
-        pairs.push(arr.slice(0, 2));
-        if (pairs.length === needPairs) return pairs.flat();
-      }
-    }
-  }
-  return null;
-}
-
 /**
- * 从手牌中查找所有合法的可出牌提示（按从小到大、尽量不拆炸弹排序）
+ * 从手牌中查找智能排序后的可出牌提示（复用共享 DdzSmart 引擎）
  * @returns {Array<Array<object>>}
  */
-function findPlayableHints(hand, prevPattern) {
-  if (!Array.isArray(hand) || hand.length === 0) return [];
-  const map = groupByRankAsc(hand);
-  const ranks = Array.from(map.keys()).sort((a, b) => a - b);
-  const results = [];
-  const seenKeys = new Set();
-
-  const pushUnique = (cards) => {
-    if (!cards || cards.length === 0) return;
-    const sorted = sortCards(cards);
-    const key = sorted.map(c => c.id).join(',');
-    if (!seenKeys.has(key)) {
-      seenKeys.add(key);
-      results.push(sorted);
-    }
-  };
-
-  const bombRankSet = new Set(ranks.filter(r => map.get(r).length === 4));
-  const hasRocket = map.has(16) && map.has(17);
-
-  // 如果整手正好是一手合法大过对方的牌，最优先放入提示备选
-  const wholePattern = analyzeCards(hand);
-  if (wholePattern && canBeat(wholePattern, prevPattern)) {
-    pushUnique(hand);
-  }
-
-  if (!prevPattern) {
-    // 自由出牌：收集从长顺/飞机/连对/三带到单对单张的温和提示
-    // 1. 尝试找顺子（优先找 >= 5 的最实惠顺子）
-    const singleCandidates = ranks.filter(r => r <= 14 && !bombRankSet.has(r));
-    for (let i = 0; i < singleCandidates.length; i++) {
-      const seq = [map.get(singleCandidates[i])[0]];
-      for (let j = i + 1; j < singleCandidates.length; j++) {
-        if (singleCandidates[j] === singleCandidates[j - 1] + 1) {
-          seq.push(map.get(singleCandidates[j])[0]);
-          if (seq.length >= 5) pushUnique([...seq]);
-        } else {
-          break;
-        }
-      }
-    }
-
-    // 2. 三张 & 三带
-    for (const r of ranks) {
-      const arr = map.get(r);
-      if (arr.length === 3) {
-        const ex = new Set([r]);
-        const p1 = takeKickers(map, ex, 1);
-        if (p1) pushUnique([...arr, ...p1]);
-        const p2 = takePairKickers(map, ex, 1);
-        if (p2) pushUnique([...arr, ...p2]);
-        pushUnique(arr);
-      }
-    }
-
-    // 3. 纯对子（小到大）
-    for (const r of ranks) {
-      const arr = map.get(r);
-      if (arr.length === 2) pushUnique(arr);
-    }
-
-    // 4. 单张（小到大，不含双王拆开优先）
-    for (const r of ranks) {
-      const arr = map.get(r);
-      if (arr.length === 1 && !(hasRocket && r >= 16)) {
-        pushUnique([arr[0]]);
-      }
-    }
-
-    // 兜底任何第一张或炸弹
-    if (results.length === 0) {
-      for (const r of ranks) {
-        pushUnique(map.get(r));
-      }
-    }
-    return results;
-  }
-
-  const pType = prevPattern.type;
-  const pRank = prevPattern.mainRank;
-  const pLen = prevPattern.length;
-
-  // 同牌型压制搜索（先按不拆大牌组，再允许适度拆牌）
-  if (pType === 'single') {
-    for (const exact of [1, 2, 3]) {
-      for (const r of ranks) {
-        if (r > pRank && !bombRankSet.has(r) && map.get(r).length === exact) {
-          if (hasRocket && r >= 16) continue;
-          pushUnique([map.get(r)[0]]);
-        }
-      }
-    }
-    // 补上王（如果能单出）
-    for (const r of [16, 17]) {
-      if (r > pRank && map.has(r)) pushUnique([map.get(r)[0]]);
-    }
-  } else if (pType === 'pair') {
-    for (const exact of [2, 3]) {
-      for (const r of ranks) {
-        if (r > pRank && !bombRankSet.has(r) && map.get(r).length === exact) {
-          pushUnique(map.get(r).slice(0, 2));
-        }
-      }
-    }
-  } else if (pType === 'triple') {
-    for (const r of ranks) {
-      if (r > pRank && !bombRankSet.has(r) && map.get(r).length === 3) {
-        pushUnique(map.get(r).slice(0, 3));
-      }
-    }
-  } else if (pType === 'triple_one') {
-    for (const r of ranks) {
-      if (r > pRank && !bombRankSet.has(r) && map.get(r).length === 3) {
-        const kick = takeKickers(map, new Set([r]), 1);
-        if (kick) pushUnique([...map.get(r), ...kick]);
-      }
-    }
-  } else if (pType === 'triple_pair') {
-    for (const r of ranks) {
-      if (r > pRank && !bombRankSet.has(r) && map.get(r).length === 3) {
-        const kick = takePairKickers(map, new Set([r]), 1);
-        if (kick) pushUnique([...map.get(r), ...kick]);
-      }
-    }
-  } else if (pType === 'straight') {
-    const seqRanks = ranks.filter(r => r > pRank && r <= 14 && !bombRankSet.has(r));
-    for (let i = 0; i <= seqRanks.length - pLen; i++) {
-      const slice = seqRanks.slice(i, i + pLen);
-      if (isConsecutive(slice)) {
-        pushUnique(slice.map(r => map.get(r)[0]));
-      }
-    }
-  } else if (pType === 'double_straight') {
-    const pairRanks = ranks.filter(r => r > pRank && r <= 14 && !bombRankSet.has(r) && map.get(r).length >= 2);
-    for (let i = 0; i <= pairRanks.length - pLen; i++) {
-      const slice = pairRanks.slice(i, i + pLen);
-      if (isConsecutive(slice)) {
-        pushUnique(slice.flatMap(r => map.get(r).slice(0, 2)));
-      }
-    }
-  } else if (pType === 'airplane' || pType === 'airplane_single' || pType === 'airplane_pair') {
-    const tRanks = ranks.filter(r => r > pRank && r <= 14 && map.get(r).length >= 3);
-    for (let i = 0; i <= tRanks.length - pLen; i++) {
-      const slice = tRanks.slice(i, i + pLen);
-      if (!isConsecutive(slice)) continue;
-      const bodyCards = slice.flatMap(r => map.get(r).slice(0, 3));
-      const ex = new Set(slice);
-      if (pType === 'airplane') {
-        pushUnique(bodyCards);
-      } else if (pType === 'airplane_single') {
-        const kick = takeKickers(map, ex, pLen);
-        if (kick) pushUnique([...bodyCards, ...kick]);
-      } else {
-        const kick = takePairKickers(map, ex, pLen);
-        if (kick) pushUnique([...bodyCards, ...kick]);
-      }
-    }
-  } else if (pType === 'four_two_single') {
-    for (const r of ranks) {
-      if (r > pRank && map.get(r).length === 4) {
-        const kick = takeKickers(map, new Set([r]), 2);
-        if (kick) pushUnique([...map.get(r), ...kick]);
-      }
-    }
-  } else if (pType === 'four_two_pair') {
-    for (const r of ranks) {
-      if (r > pRank && map.get(r).length === 4) {
-        const kick = takePairKickers(map, new Set([r]), 2);
-        if (kick) pushUnique([...map.get(r), ...kick]);
-      }
-    }
-  }
-
-  // 添加炸弹压制
-  if (pType !== 'rocket') {
-    for (const r of ranks) {
-      if (map.get(r).length === 4) {
-        if (pType !== 'bomb' || r > pRank) {
-          pushUnique(map.get(r));
-        }
-      }
-    }
-  }
-
-  // 添加王炸压制
-  if (hasRocket) {
-    pushUnique([map.get(16)[0], map.get(17)[0]]);
-  }
-
-  return results;
+function findPlayableHints(hand, prevPattern, context = {}) {
+  const smartRes = ddzSmart.getSmartHints(hand, prevPattern, context);
+  return smartRes.hints.map(item => item.cards);
 }
 
 /**
@@ -507,10 +271,30 @@ function decideAIBid(hand, isRobPhase = false) {
 }
 
 /**
- * 小比熊 AI 出牌决策（含队友配合意识与萌趣台词）
+ * 小比熊 AI 出牌决策（含最优拆牌、报单拦截、队友配合与萌趣台词）
  */
 function decideAIPlay(hand, prevPattern, context = {}) {
-  const { playerRole = 'farmer', lastPlayerRole = null, lastPlayerHandCount = 17, enemyMinHandCount = 17 } = context;
+  const {
+    mode = 'trio_ai',
+    playerRole = 'farmer',
+    lastPlayerRole = null,
+    lastPlayerHandCount = 17,
+    enemyMinHandCount = 17,
+    letCards = 0
+  } = context;
+
+  const smartCtx = {
+    mode,
+    myRole: context.myRole || playerRole,
+    lastPlayerRole,
+    letCards: Number(letCards) || 0,
+    lastPlayerEffectiveCards: Number.isFinite(Number(context.lastPlayerEffectiveCards))
+      ? Number(context.lastPlayerEffectiveCards)
+      : Number(lastPlayerHandCount) || 17,
+    enemyMinEffectiveCards: Number.isFinite(Number(context.enemyMinEffectiveCards))
+      ? Number(context.enemyMinEffectiveCards)
+      : Number(enemyMinHandCount) || 17
+  };
 
   // 如果能一把清空手牌直接获胜，立刻全出
   const whole = analyzeCards(hand);
@@ -522,38 +306,24 @@ function decideAIPlay(hand, prevPattern, context = {}) {
     };
   }
 
-  const hints = findPlayableHints(hand, prevPattern);
+  const smart = ddzSmart.getSmartHints(hand, prevPattern, smartCtx);
+  const hints = smart.hints || [];
+
   if (!prevPattern) {
-    // 首发策略：优先走组合多张（但保留炸弹/王炸当底牌）
-    const nonBombs = hints.filter(h => {
-      const p = analyzeCards(h);
-      return p && p.type !== 'bomb' && p.type !== 'rocket';
-    });
-    const pool = nonBombs.length > 0 ? nonBombs : hints;
-
-    // 从顺子/三带/连对优先挑最小主点数的，最后考虑单对和最小单张
-    pool.sort((a, b) => {
-      const pa = analyzeCards(a);
-      const pb = analyzeCards(b);
-      const scoreType = (p) => {
-        if (p.type === 'airplane_single' || p.type === 'airplane_pair' || p.type === 'airplane') return 5;
-        if (p.type === 'straight' || p.type === 'double_straight') return 4;
-        if (p.type === 'triple_one' || p.type === 'triple_pair' || p.type === 'triple') return 3;
-        if (p.type === 'pair') return 2;
-        return 1;
-      };
-      const sa = scoreType(pa);
-      const sb = scoreType(pb);
-      if (sb !== sa) return sb - sa;
-      return pa.mainRank - pb.mainRank;
-    });
-
-    const chosen = pool[0];
-    const pat = analyzeCards(chosen);
+    if (hints.length === 0) {
+      return { cards: null, pattern: null, quip: '小比熊先想想~ 🐾' };
+    }
+    const chosenItem = hints[0];
+    const pat = chosenItem.pattern;
     let quip = '汪~ 看小比熊先出这手牌！🐾';
-    if (pat.type === 'straight' || pat.type === 'double_straight') quip = `哇哦~ 看我的${pat.label}！✨🐶`;
-    else if (pat.type.startsWith('airplane')) quip = '小比熊开飞机啦！起飞~ ✈️🐾';
-    return { cards: chosen, pattern: pat, quip };
+    if (pat.type === 'straight' || pat.type === 'double_straight') {
+      quip = `哇哦~ 看我的${pat.label}！✨🐶`;
+    } else if (pat.type.startsWith('airplane')) {
+      quip = '小比熊开飞机啦！起飞~ ✈️🐾';
+    } else if (chosenItem.isTwoTurnWin) {
+      quip = '哼哼，小比熊准备收尾啦~ 🏆🐶';
+    }
+    return { cards: chosenItem.cards, pattern: pat, quip };
   }
 
   // 跟牌阶段
@@ -562,38 +332,32 @@ function decideAIPlay(hand, prevPattern, context = {}) {
   }
 
   // 队友配合意识（当 3 人局 AI 与上家都是农民时）
-  if (playerRole === 'farmer' && lastPlayerRole === 'farmer') {
-    const firstPat = analyzeCards(hints[0]);
-    const bigPrev = prevPattern.mainRank >= 12 || prevPattern.type === 'bomb' || prevPattern.type === 'rocket';
-    const bigReply = firstPat && (firstPat.mainRank >= 14 || firstPat.type === 'bomb' || firstPat.type === 'rocket');
-    if (bigPrev || lastPlayerHandCount <= 3 || bigReply) {
-      return { cards: null, pattern: null, quip: '好牌！小比熊过，队友继续冲呀~ 💪🐾' };
-    }
+  if (smart.recommendPass) {
+    return { cards: null, pattern: null, quip: '好牌！小比熊过，队友继续冲呀~ 💪🐾' };
   }
 
-  // 是否舍得用炸弹：非必要不乱炸，敌人快跑了再果断炸
-  const nonBombs = hints.filter(h => {
-    const p = analyzeCards(h);
-    return p && p.type !== 'bomb' && p.type !== 'rocket';
-  });
-
-  if (nonBombs.length > 0) {
-    const chosen = nonBombs[0];
-    const pat = analyzeCards(chosen);
-    const quip = pat.mainRank >= 15
+  const best = hints[0];
+  const isBomb = best.pattern.type === 'bomb' || best.pattern.type === 'rocket';
+  if (!isBomb || best.isInstantWin || best.isTwoTurnWin) {
+    const quip = best.pattern.mainRank >= 15
       ? '哼哼，小比熊掏出大牌压住！🐶'
       : '接招吧~ 汪！🐾';
-    return { cards: chosen, pattern: pat, quip };
+    return { cards: best.cards, pattern: best.pattern, quip };
   }
 
-  // 仅剩炸弹或王炸可用时
-  if (enemyMinHandCount <= 6 || hand.length <= 6 || prevPattern.mainRank >= 14) {
-    const chosen = hints[0];
-    const pat = analyzeCards(chosen);
+  // 仅剩炸弹或王炸可用时，判断敌人是否危险
+  if (
+    smartCtx.enemyMinEffectiveCards <= 5 ||
+    hand.length <= 6 ||
+    prevPattern.mainRank >= 14 ||
+    prevPattern.type === 'bomb'
+  ) {
     return {
-      cards: chosen,
-      pattern: pat,
-      quip: pat.type === 'rocket' ? '终极王炸！！小心毛发飞起来！🚀💣' : '看我的炸弹！！💣🐶'
+      cards: best.cards,
+      pattern: best.pattern,
+      quip: best.pattern.type === 'rocket'
+        ? '终极王炸！！小心毛发飞起来！🚀💣'
+        : '看我的炸弹！！💣🐶'
     };
   }
 
