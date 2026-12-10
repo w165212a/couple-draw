@@ -1202,105 +1202,6 @@ async function checkHealth() {
   }
 }
 
-function buildSnapshotStats(petsObj, logsObj, galleryObj) {
-  const petKeys = Object.keys(petsObj || {});
-  const petRooms = petKeys.filter(k => !k.startsWith('__meta__:')).length;
-  const metaRooms = petKeys.filter(k => k.startsWith('__meta__:')).length;
-  const logCount = Object.values(logsObj || {}).reduce(
-    (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
-    0
-  );
-  const galleryCount = Object.values(galleryObj || {}).reduce(
-    (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
-    0
-  );
-  return { petRooms, metaRooms, logCount, galleryCount };
-}
-
-/**
- * 分页拉取 Supabase 全量记录，避免单次上限导致截断
- */
-async function fetchAllFromSupabase(table, orderColumn, ascending) {
-  const pageSize = 500;
-  const allRows = [];
-  let offset = 0;
-
-  while (true) {
-    const { data, error } = await supabase
-      .from(table)
-      .select('*')
-      .order(orderColumn, { ascending })
-      .range(offset, offset + pageSize - 1);
-
-    if (error) throw error;
-    const rows = Array.isArray(data) ? data : [];
-    allRows.push(...rows);
-    if (rows.length < pageSize) break;
-    offset += pageSize;
-  }
-
-  return allRows;
-}
-
-/**
- * 导出全部房间的宠物、日志、云端画册与自定义配置快照（用于整站搬家）
- */
-async function exportAllSnapshot() {
-  if (!useSupabase) {
-    const pets = Object.fromEntries(memoryPets);
-    const logs = Object.fromEntries(memoryLogs);
-    const gallery = Object.fromEntries(memoryGallery);
-    return {
-      version: 1,
-      seq: memoryLogSeq,
-      pets,
-      logs,
-      gallery,
-      stats: buildSnapshotStats(pets, logs, gallery)
-    };
-  }
-
-  const [petRows, logRows] = await Promise.all([
-    fetchAllFromSupabase('pets', 'created_at', true),
-    fetchAllFromSupabase('pet_logs', 'created_at', false)
-  ]);
-
-  const pets = {};
-  for (const row of petRows) {
-    if (row && row.room_id) {
-      pets[row.room_id] = row;
-    }
-  }
-
-  const logs = {};
-  const gallery = {};
-  let maxId = 0;
-
-  for (const row of logRows) {
-    if (!row || !row.room_id) continue;
-    const numId = Number(row.id);
-    if (Number.isFinite(numId) && numId > maxId) {
-      maxId = numId;
-    }
-    if (row.action_type === GALLERY_ACTION_TYPE) {
-      if (!gallery[row.room_id]) gallery[row.room_id] = [];
-      gallery[row.room_id].push(row);
-    } else {
-      if (!logs[row.room_id]) logs[row.room_id] = [];
-      logs[row.room_id].push(row);
-    }
-  }
-
-  return {
-    version: 1,
-    seq: Math.max(1, maxId + 1),
-    pets,
-    logs,
-    gallery,
-    stats: buildSnapshotStats(pets, logs, gallery)
-  };
-}
-
 module.exports = {
   CATALOG,
   FOODS,
@@ -1311,7 +1212,6 @@ module.exports = {
   performAction,
   rewardCoins,
   checkHealth,
-  exportAllSnapshot,
   saveGalleryItem,
   getGalleryItems,
   deleteGalleryItem,
