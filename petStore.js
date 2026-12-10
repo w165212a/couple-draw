@@ -1088,7 +1088,7 @@ function normalizeRoomMeta(metaObj) {
     ? raw.customWords.filter(w => w && typeof w.word === 'string' && w.word.trim())
     : [];
   const gomokuPunishments = Array.isArray(raw.gomokuPunishments) && raw.gomokuPunishments.length >= 2
-    ? raw.gomokuPunishments.map(s => String(s || '').trim()).filter(Boolean).slice(0, 12)
+    ? raw.gomokuPunishments.map(s => String(s || '').trim()).filter(Boolean).slice(0, 20)
     : null;
   return { customWords, gomokuPunishments };
 }
@@ -1170,7 +1170,7 @@ async function saveGomokuPunishments(roomId, list) {
   const cleaned = list
     .map(item => String(item || '').trim().slice(0, 28))
     .filter(Boolean)
-    .slice(0, 12);
+    .slice(0, 20);
 
   if (cleaned.length < 2) {
     throw new Error('转盘至少需要保留 2 项惩罚内容哦~');

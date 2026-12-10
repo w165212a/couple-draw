@@ -87,16 +87,24 @@ let winningLine = null;
 let currentSkin = localStorage.getItem('gomoku_skin') || 'classic'; // 'classic' | 'pets' | 'gems'
 let soundEnabled = (localStorage.getItem('gomoku_sound') !== 'false');
 
-// 8项默认情侣趣味小惩罚（支持房间内自定义修改同步）
+// 16项默认情侣语音通话即时小惩罚（支持房间内自定义修改同步，最多20项）
 const DEFAULT_PUNISHMENTS = [
-  "💆 给对方揉肩捏背 5 分钟",
-  "🥤 明天给对方买一杯奶茶",
-  "💌 录制一条超甜的专属语音",
-  "🍧 亲手喂对方吃一口甜点/零食",
-  "🌟 答应对方一个不过分的小心愿",
-  "🐾 模仿小猫/小狗撒娇叫一声",
-  "🍳 明天给对方剥鸡蛋/送早餐",
-  "🌹 夸赞对方 3 个无敌大优点"
+  "🎤 清唱两句歌（对方指定）",
+  "🐾 学小猫撒娇连叫三声",
+  "💌 土味情话连说三句",
+  "🌹 认真夸赞对方三个优点",
+  "😘 隔空对着麦么么哒三下",
+  "📣 换个专属爱称连叫五声",
+  "🗣️ 夹子音撒娇说一句情话",
+  "🎭 用霸总语气深情表白",
+  "👅 一口气挑战念段绕口令",
+  "🤫 真心话回答对方一个问题",
+  "🎧 贴麦轻声说一句晚安情话",
+  "😂 模仿对方平时说话口头禅",
+  "🎵 哼唱一首歌让对方猜歌名",
+  "🌟 立刻答应一个语音小要求",
+  "📖 用播音腔深情朗诵一句诗",
+  "🐱 接下来1分钟句尾都带喵"
 ];
 
 let punishments = [...DEFAULT_PUNISHMENTS];
@@ -725,11 +733,12 @@ function drawWheelCanvas() {
 
   const sliceColors = [
     '#FFE4E6', '#FFF0F3', '#FEF3C7', '#F0FDF4',
-    '#E0E7FF', '#F3E8FF', '#FCE7F3', '#FFEDD5'
+    '#E0E7FF', '#F3E8FF', '#FCE7F3', '#FFEDD5',
+    '#CCFBF1', '#FEF9C3'
   ];
 
   const dpr = window.devicePixelRatio || 1;
-  const size = 260;
+  const size = 276;
   wheelCanvas.width = size * dpr;
   wheelCanvas.height = size * dpr;
   wctx.resetTransform();
@@ -738,13 +747,19 @@ function drawWheelCanvas() {
   const cx = size / 2;
   const cy = size / 2;
   const r = size / 2 - 2;
+  const fontSize = numSlices > 14 ? 9.5 : numSlices > 10 ? 10.5 : 11;
+  const maxChars = numSlices > 12 ? 5 : 6;
 
   for (let i = 0; i < numSlices; i++) {
     const angle = i * sliceAngle - Math.PI / 2;
     wctx.beginPath();
     wctx.moveTo(cx, cy);
     wctx.arc(cx, cy, r, angle, angle + sliceAngle);
-    wctx.fillStyle = sliceColors[i % sliceColors.length];
+    let colorIdx = i % sliceColors.length;
+    if (i === numSlices - 1 && numSlices > 1 && colorIdx === 0) {
+      colorIdx = 1;
+    }
+    wctx.fillStyle = sliceColors[colorIdx];
     wctx.fill();
     wctx.strokeStyle = '#FFF';
     wctx.lineWidth = 2;
@@ -755,10 +770,10 @@ function drawWheelCanvas() {
     wctx.rotate(angle + sliceAngle / 2);
     wctx.textAlign = 'right';
     wctx.fillStyle = '#374151';
-    wctx.font = 'bold 11px sans-serif';
+    wctx.font = `bold ${fontSize}px sans-serif`;
     const parts = punishments[i].trim().split(/\s+/);
     const labelText = parts.length > 1 ? parts.slice(1).join('') : punishments[i];
-    wctx.fillText(labelText.substring(0, 6), r - 12, 4);
+    wctx.fillText(labelText.substring(0, maxChars), r - 10, Math.round(fontSize * 0.36));
     wctx.restore();
   }
 }
@@ -822,8 +837,8 @@ function setupWheelEditor() {
   addWheelItemBtn.addEventListener('click', () => {
     const text = newWheelItemInput.value.trim();
     if (!text) return;
-    if (draftList.length >= 12) {
-      showToast('最多支持 12 项惩罚哦，可先删除多余的~');
+    if (draftList.length >= 20) {
+      showToast('最多支持 20 项惩罚哦，可先删除多余的~');
       return;
     }
     draftList.push(text);

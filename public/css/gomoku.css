@@ -452,8 +452,8 @@ body {
 /* 惩罚大转盘核心样式 */
 .wheel-wrapper {
   position: relative;
-  width: 260px;
-  height: 260px;
+  width: 276px;
+  height: 276px;
   margin: 12px auto 16px auto;
 }
 
@@ -543,7 +543,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 210px;
+  max-height: 240px;
   overflow-y: auto;
   margin-bottom: 10px;
   text-align: left;
