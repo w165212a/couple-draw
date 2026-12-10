@@ -2,6 +2,7 @@ const express = require('express');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { Server } = require('socket.io');
 const petStore = require('./petStore');
 const ddzEngine = require('./ddzEngine');
@@ -142,6 +143,35 @@ app.get('/doudizhu', (req, res) => {
 app.get('/api/pet/health', async (req, res) => {
   const status = await petStore.checkHealth();
   res.status(status.ok ? 200 : 503).json(status);
+});
+
+// 全量数据导出接口（仅允许持有服务端密钥的迁移脚本调用）
+app.get('/api/admin/export-all', async (req, res) => {
+  const expectedKey = (
+    process.env.MIGRATION_KEY ||
+    process.env.SUPABASE_SERVICE_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    ''
+  ).trim();
+  const providedKey = (req.get('x-migration-key') || '').trim();
+
+  if (!expectedKey || !providedKey) {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
+
+  const expectedHash = crypto.createHash('sha256').update(expectedKey, 'utf8').digest();
+  const providedHash = crypto.createHash('sha256').update(providedKey, 'utf8').digest();
+  if (!crypto.timingSafeEqual(expectedHash, providedHash)) {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
+
+  try {
+    const snapshot = await petStore.exportAllSnapshot();
+    res.json({ ok: true, snapshot });
+  } catch (err) {
+    console.error('全量导出数据失败:', err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
 });
 
 // ==================== 双人云端共享画册 REST 接口 ====================
