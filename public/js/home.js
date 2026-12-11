@@ -1,4 +1,4 @@
-// 首页大厅逻辑
+// 首页大厅逻辑（TE-MODULE 工业机能风版）
 
 document.addEventListener('DOMContentLoaded', () => {
   // 1. 兼容老链接：如果 URL 中包含 room 参数，直接自动重定向至对局页面
@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // 2. 个人头像与昵称修改
   initProfileModal();
 
-  // 3. 房间跳转逻辑
+  // 3. 房间跳转、放映厅与底部自定义房间硬件条逻辑
   initRoomNavigation();
 
   // 4. 筹备中卡片弹窗
@@ -23,6 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 6. 随机情侣每日甜甜寄语
   initDailyQuote();
+
+  // 7. 探测服务器往返延迟，展示在右侧工业微距栏
+  measureServerLatency();
 });
 
 // 修改全局个人头像与昵称
@@ -38,14 +41,14 @@ function initProfileModal() {
 
   if (!openProfileBtn || !profileModal) return;
 
-  let currentAvatar = localStorage.getItem('couple_player_avatar') || '🐱';
+  let currentAvatar = localStorage.getItem('couple_player_avatar') || '🦌';
 
   function refreshHeaderBadge() {
     const savedName = localStorage.getItem('couple_player_name') || '';
-    const savedAvatar = localStorage.getItem('couple_player_avatar') || '🐱';
+    const savedAvatar = localStorage.getItem('couple_player_avatar') || '🦌';
     currentAvatar = savedAvatar;
     if (profileBtnAvatar) profileBtnAvatar.textContent = savedAvatar;
-    if (profileBtnName) profileBtnName.textContent = savedName || '改昵称';
+    if (profileBtnName) profileBtnName.textContent = savedName || '鹿';
   }
   refreshHeaderBadge();
 
@@ -58,13 +61,13 @@ function initProfileModal() {
 
   avatarButtons.forEach(btn => {
     btn.addEventListener('click', () => {
-      currentAvatar = btn.getAttribute('data-avatar') || '🐱';
+      currentAvatar = btn.getAttribute('data-avatar') || '🦌';
       syncAvatarActive();
     });
   });
 
   openProfileBtn.addEventListener('click', () => {
-    currentAvatar = localStorage.getItem('couple_player_avatar') || '🐱';
+    currentAvatar = localStorage.getItem('couple_player_avatar') || '🦌';
     profileNameInput.value = localStorage.getItem('couple_player_name') || '';
     syncAvatarActive();
     profileModal.style.display = 'flex';
@@ -97,103 +100,72 @@ function initProfileModal() {
   });
 }
 
-// 房间快捷进入与自定义
+// 房间快捷进入、私人放映厅与自定义房间弹窗
 function initRoomNavigation() {
+  const cardDraw = document.getElementById('cardDraw');
+  const cardGomoku = document.getElementById('cardGomoku');
+  const cardPet = document.getElementById('cardPet');
+  const cardDdz = document.getElementById('cardDdz');
+  const cardCinema = document.getElementById('cardCinema');
+  const openCustomRoomDock = document.getElementById('openCustomRoomDock');
+
   const quickEnterBtn = document.getElementById('quickEnterBtn');
-  const customRoomBtn = document.getElementById('customRoomBtn');
   const quickGomokuBtn = document.getElementById('quickGomokuBtn');
-  const customGomokuBtn = document.getElementById('customGomokuBtn');
   const quickPetBtn = document.getElementById('quickPetBtn');
-  const customPetBtn = document.getElementById('customPetBtn');
   const quickDdzBtn = document.getElementById('quickDdzBtn');
-  const customDdzBtn = document.getElementById('customDdzBtn');
 
-  const roomModal = document.getElementById('roomModal');
-  const roomInput = document.getElementById('roomInput');
-  const enterRoomConfirmBtn = document.getElementById('enterRoomConfirmBtn');
-  const cancelRoomBtn = document.getElementById('cancelRoomBtn');
-
-  let activeGameTarget = 'game'; // 'game' | 'gomoku' | 'pet' | 'doudizhu'
-
-  // 你画我猜
-  if (quickEnterBtn) {
-    quickEnterBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      window.location.href = '/game.html?room=sweet520';
-    });
-  }
-
-  if (customRoomBtn) {
-    customRoomBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      activeGameTarget = 'game';
-      roomInput.value = '';
-      roomModal.style.display = 'flex';
-      setTimeout(() => roomInput.focus(), 150);
-    });
-  }
-
-  // 五子棋
-  if (quickGomokuBtn) {
-    quickGomokuBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      window.location.href = '/gomoku.html?room=sweet520';
-    });
-  }
-
-  if (customGomokuBtn) {
-    customGomokuBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      activeGameTarget = 'gomoku';
-      roomInput.value = '';
-      roomModal.style.display = 'flex';
-      setTimeout(() => roomInput.focus(), 150);
-    });
-  }
-
-  // 电子宠物 · 小比熊小窝
-  if (quickPetBtn) {
-    quickPetBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      window.location.href = '/pet.html?room=sweet520';
-    });
-  }
-
-  if (customPetBtn) {
-    customPetBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      activeGameTarget = 'pet';
-      roomInput.value = '';
-      roomModal.style.display = 'flex';
-      setTimeout(() => roomInput.focus(), 150);
-    });
-  }
-
-  // 欢乐斗地主
-  if (quickDdzBtn) {
-    quickDdzBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      window.location.href = '/doudizhu.html?room=sweet520';
-    });
-  }
-
-  if (customDdzBtn) {
-    customDdzBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      activeGameTarget = 'doudizhu';
-      roomInput.value = '';
-      roomModal.style.display = 'flex';
-      setTimeout(() => roomInput.focus(), 150);
-    });
-  }
-
-  // 私人放映厅（SyncTV 80 端口，适配域名或 IP 访问）
   const openCinemaBtn = document.getElementById('openCinemaBtn');
   const cinemaGuideBtn = document.getElementById('cinemaGuideBtn');
   const cinemaGuideModal = document.getElementById('cinemaGuideModal');
   const closeCinemaGuideBtn = document.getElementById('closeCinemaGuideBtn');
   const goCinemaFromGuideBtn = document.getElementById('goCinemaFromGuideBtn');
 
+  const roomModal = document.getElementById('roomModal');
+  const roomInput = document.getElementById('roomInput');
+  const roomGameSelector = document.getElementById('roomGameSelector');
+  const enterRoomConfirmBtn = document.getElementById('enterRoomConfirmBtn');
+  const cancelRoomBtn = document.getElementById('cancelRoomBtn');
+
+  let activeGameTarget = 'game'; // 'game' | 'gomoku' | 'pet' | 'doudizhu'
+
+  const goRoom = (page) => {
+    window.location.href = `${page}?room=sweet520`;
+  };
+
+  // 点击模块卡片整卡或卡内胶囊按钮均可进入默认房间
+  if (cardDraw) cardDraw.addEventListener('click', () => goRoom('/game.html'));
+  if (quickEnterBtn) {
+    quickEnterBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goRoom('/game.html');
+    });
+  }
+
+  if (cardGomoku) cardGomoku.addEventListener('click', () => goRoom('/gomoku.html'));
+  if (quickGomokuBtn) {
+    quickGomokuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goRoom('/gomoku.html');
+    });
+  }
+
+  if (cardPet) cardPet.addEventListener('click', () => goRoom('/pet.html'));
+  if (quickPetBtn) {
+    quickPetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goRoom('/pet.html');
+    });
+  }
+
+  if (cardDdz) cardDdz.addEventListener('click', () => goRoom('/doudizhu.html'));
+  if (quickDdzBtn) {
+    quickDdzBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goRoom('/doudizhu.html');
+    });
+  }
+
+  // 私人放映厅（SyncTV 80 端口，适配域名或 IP 访问）
   const navigateToCinema = () => {
     const host = window.location.hostname;
     const isLocal = host === 'localhost' || host === '127.0.0.1';
@@ -203,9 +175,13 @@ function initRoomNavigation() {
     window.location.href = targetUrl;
   };
 
+  if (cardCinema) {
+    cardCinema.addEventListener('click', () => navigateToCinema());
+  }
+
   if (openCinemaBtn) {
     openCinemaBtn.addEventListener('click', (e) => {
-      e.preventDefault();
+      e.stopPropagation();
       navigateToCinema();
     });
   }
@@ -232,6 +208,41 @@ function initRoomNavigation() {
   if (cinemaGuideModal) {
     cinemaGuideModal.addEventListener('click', (e) => {
       if (e.target === cinemaGuideModal) cinemaGuideModal.style.display = 'none';
+    });
+  }
+
+  // 底部“自定义房间”硬件条 -> 打开带项目选择的房间弹窗
+  const syncSelectorChips = () => {
+    if (!roomGameSelector) return;
+    roomGameSelector.querySelectorAll('.game-chip').forEach(chip => {
+      chip.classList.toggle('active', chip.getAttribute('data-target') === activeGameTarget);
+    });
+  };
+
+  if (roomGameSelector) {
+    roomGameSelector.querySelectorAll('.game-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        activeGameTarget = chip.getAttribute('data-target') || 'game';
+        syncSelectorChips();
+      });
+    });
+  }
+
+  const openCustomRoomModal = () => {
+    if (!roomModal) return;
+    syncSelectorChips();
+    roomInput.value = '';
+    roomModal.style.display = 'flex';
+    setTimeout(() => roomInput.focus(), 140);
+  };
+
+  if (openCustomRoomDock) {
+    openCustomRoomDock.addEventListener('click', openCustomRoomModal);
+    openCustomRoomDock.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openCustomRoomModal();
+      }
     });
   }
 
@@ -292,7 +303,7 @@ function initUpcomingCards() {
   }
 }
 
-// 大厅云端共享画册预览（优先读取 Supabase 云端画册，兼容老本地缓存）
+// 大厅云端共享画册预览（优先读取云端画册，兼容老本地缓存）
 function initGalleryModal() {
   const openLobbyGalleryBtn = document.getElementById('openLobbyGalleryBtn');
   const lobbyGalleryModal = document.getElementById('lobbyGalleryModal');
@@ -358,7 +369,7 @@ function initGalleryModal() {
   }
 
   async function loadLobbyGallery() {
-    lobbyGalleryGrid.innerHTML = '<div style="grid-column:1/-1; color:#9CA3AF; padding:18px 0; font-size:13px;">正在打开共享画册...</div>';
+    lobbyGalleryGrid.innerHTML = '<div style="grid-column:1/-1; color:#6b7280; padding:18px 0; font-size:13px;">正在打开共享画册...</div>';
     if (emptyGalleryTip) emptyGalleryTip.style.display = 'none';
 
     let cloudItems = [];
@@ -439,12 +450,26 @@ function initDailyQuote() {
   if (!quoteText) return;
 
   const quotes = [
-    "每一次下笔，都是属于我们两人的心有灵犀 🐾",
-    "今天也超级超级喜欢你呀 💕",
-    "世界很大，但这里只有我们两个人 ✨",
-    "和你在一起的每一天，都闪闪发光 🌸",
-    "所有的浪漫与温柔，都只想留给你 💌"
+    "今天也超级超级喜欢你呀",
+    "每一次下笔，都是我们俩的心有灵犀",
+    "世界很大，但这里只有我们两个人",
+    "和你在一起的每一天，都闪闪发光",
+    "所有的浪漫与温柔，都只想留给你"
   ];
   const randomPick = quotes[Math.floor(Math.random() * quotes.length)];
   quoteText.textContent = randomPick;
+}
+
+// 轻量实测接口响应耗时，更新右侧工业微距栏
+async function measureServerLatency() {
+  const tag = document.getElementById('teLatencyTag');
+  if (!tag) return;
+  try {
+    const start = performance.now();
+    const res = await fetch('/api/pet/health', { cache: 'no-store' });
+    if (res.ok) {
+      const ms = Math.max(1, Math.round(performance.now() - start));
+      tag.textContent = `LATENCY: ${ms}ms`;
+    }
+  } catch (_) {}
 }

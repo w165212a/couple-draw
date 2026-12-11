@@ -3,207 +3,208 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>🌸 我们的专属小世界</title>
+  <title>专属小世界 // TE-MODULE</title>
   <link rel="stylesheet" href="/css/home.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌸</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎮</text></svg>">
 </head>
 <body>
-  <!-- 全屏水彩插画背景与轻柔漫反射光影 -->
-  <div class="bg-canvas-layer"></div>
-  <div class="bg-overlay-layer"></div>
+  <main class="te-shell">
+    <!-- 外围工业标尺与实时系统状态（左/右侧微距标注） -->
+    <div class="te-side-tag te-side-left" aria-hidden="true">SYS: 43.142.177.96 // R01</div>
+    <div class="te-side-tag te-side-right" id="teLatencyTag" aria-hidden="true">LATENCY: --ms</div>
 
-  <div class="home-container">
-    <!-- 顶部导航与画册直达 -->
-    <header class="top-nav">
-      <div class="brand-badge">
-        <span class="brand-heart">💕</span>
-        <span class="brand-title">专属小世界</span>
+    <!-- 顶部工业参数条 -->
+    <div class="te-sys-bar">
+      <span>TE-OPERATOR // GRID_12x24</span>
+      <span class="sys-online"><i class="sys-dot"></i>SYS: ONLINE</span>
+    </div>
+
+    <!-- 头部：标题 + 点阵装饰 + 螺丝固定金属铭牌按钮 -->
+    <header class="te-header">
+      <div class="te-brand">
+        <h1>专属小世界</h1>
+        <div class="te-subcode">[ TE-MODULE // REALM.01 ]</div>
       </div>
 
-      <div class="nav-actions">
-        <!-- 个人资料（头像与昵称修改） -->
-        <button class="nav-pill-btn" id="openProfileBtn" title="修改我的头像和昵称">
-          <span id="profileBtnAvatar">🐱</span>
-          <span id="profileBtnName">改昵称</span>
+      <div class="dot-matrix" aria-hidden="true"></div>
+
+      <div class="te-header-actions">
+        <button class="metal-tag holo screws" id="openProfileBtn" type="button" title="修改我的头像和昵称">
+          <span class="tag-name" id="profileBtnName">鹿</span>
+          <span class="tag-avatar" id="profileBtnAvatar">🦌</span>
         </button>
 
-        <!-- 画册快捷直达 -->
-        <button class="nav-pill-btn" id="openLobbyGalleryBtn" title="查看我们的云端共享画册">
-          <span>📖</span>
+        <button class="metal-tag silver screws" id="openLobbyGalleryBtn" type="button" title="查看我们的云端共享画册">
           <span>画册</span>
+          <svg class="tag-svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" fill="#2563EB" fill-opacity="0.18" stroke="#1E3A8A" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v17h4.5A2.5 2.5 0 0 1 20 22V5.5Z" fill="#60A5FA" fill-opacity="0.22" stroke="#1E3A8A" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M11 5h2M7 8.5h2M15 8.5h2M7 12h2M15 12h2" stroke="#1E3A8A" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
         </button>
       </div>
     </header>
 
-    <!-- 核心功能卡片 -->
-    <main class="main-content">
-      <div class="cards-grid">
-        <!-- 核心功能 1：你画我猜 (已就绪·立即畅玩) -->
-        <div class="feature-card card-featured">
-          <div class="card-top">
-            <div class="card-icon-box">🎨</div>
-            <div class="card-tag tag-ready">
-              <span>⚡</span>
-              <span>立即畅玩</span>
-            </div>
-          </div>
-          <div class="card-content">
-            <h3>你画我猜 · 默契大作画</h3>
-            <p>实时双人画板连线 · 1000道精选题库 · 双人暂停自由涂鸦 · 永久拍立得画册</p>
-          </div>
-          <div class="card-action-row">
-            <button class="primary-enter-btn" id="quickEnterBtn">
-              <span>进入房间</span>
-              <span>➜</span>
-            </button>
-            <button class="custom-room-btn" id="customRoomBtn">
-              自定义房间
-            </button>
-          </div>
+    <!-- 核心 2x2 撞色微模块 -->
+    <section class="bento-grid">
+      <!-- 01 你画我猜 -->
+      <article class="mod-card mod-blue" id="cardDraw" data-action="enter-draw">
+        <span class="mod-notch mod-notch-cyan" aria-hidden="true"></span>
+        <div class="mod-head">
+          <div class="mod-title"><span class="mod-num">01</span> 你画我猜</div>
+          <div class="mod-desc">默契画板 · 双人连线</div>
         </div>
+        <div class="mod-visual">
+          <div class="led-col" aria-hidden="true">
+            <span class="led-dot on"></span>
+            <span class="led-dot on"></span>
+            <span class="led-dot"></span>
+            <span class="led-dot"></span>
+          </div>
+          <img class="mod-3d-icon" src="/images/home/icon_draw.png" alt="你画我猜" loading="eager">
+        </div>
+        <button class="mod-btn" id="quickEnterBtn" type="button">进入房间 →</button>
+      </article>
 
-        <!-- 核心功能 2：五子棋 (已就绪·立即畅玩) -->
-        <div class="feature-card card-featured">
-          <div class="card-top">
-            <div class="card-icon-box">♟️</div>
-            <div class="card-tag tag-ready">
-              <span>⚡</span>
-              <span>立即畅玩</span>
-            </div>
-          </div>
-          <div class="card-content">
-            <h3>五子棋 · 智力对弈</h3>
-            <p>双人实时在线对战 · 3套萌宠与珠宝皮肤 · 悔棋求和 · 趣味惩罚大转盘</p>
-          </div>
-          <div class="card-action-row">
-            <button class="primary-enter-btn" id="quickGomokuBtn">
-              <span>进入房间</span>
-              <span>➜</span>
-            </button>
-            <button class="custom-room-btn" id="customGomokuBtn">
-              自定义房间
-            </button>
-          </div>
+      <!-- 02 五子棋 -->
+      <article class="mod-card mod-orange" id="cardGomoku" data-action="enter-gomoku">
+        <span class="mod-notch mod-notch-amber" aria-hidden="true"></span>
+        <div class="mod-head">
+          <div class="mod-title"><span class="mod-num">02</span> 五子棋</div>
+          <div class="mod-desc">智力对弈 · 实时对决</div>
         </div>
+        <div class="mod-visual">
+          <div class="led-col" aria-hidden="true">
+            <span class="led-dot on"></span>
+            <span class="led-dot on"></span>
+            <span class="led-dot on"></span>
+            <span class="led-dot"></span>
+          </div>
+          <img class="mod-3d-icon" src="/images/home/icon_gomoku.png" alt="五子棋" loading="eager">
+        </div>
+        <button class="mod-btn" id="quickGomokuBtn" type="button">⚡ 立即畅玩 →</button>
+      </article>
 
-        <!-- 核心功能 3：电子宠物 · 清透水彩小比熊 (已就绪·立即畅玩) -->
-        <div class="feature-card card-featured">
-          <div class="card-top">
-            <div class="card-icon-box">🐶</div>
-            <div class="card-tag tag-ready">
-              <span>⚡</span>
-              <span>共同云养</span>
-            </div>
-          </div>
-          <div class="card-content">
-            <h3>电子宠物 · 小比熊小窝</h3>
-            <p>双人实时同步喂食/摸头/洗澡/哄睡 · 云端永久存档 · 玩游戏赚骨头币买零食装扮 · 共同照顾日记</p>
-          </div>
-          <div class="card-action-row">
-            <button class="primary-enter-btn" id="quickPetBtn">
-              <span>进入小窝</span>
-              <span>➜</span>
-            </button>
-            <button class="custom-room-btn" id="customPetBtn">
-              自定义房间
-            </button>
-          </div>
+      <!-- 03 小比熊小窝 -->
+      <article class="mod-card mod-mint" id="cardPet" data-action="enter-pet">
+        <span class="mod-notch mod-notch-lime" aria-hidden="true"></span>
+        <div class="mod-head">
+          <div class="mod-title"><span class="mod-num">03</span> 小比熊小窝</div>
+          <div class="mod-desc">共同云养 · 趣味陪伴</div>
         </div>
+        <div class="mod-visual">
+          <div class="led-col" aria-hidden="true">
+            <span class="led-dot on"></span>
+            <span class="led-dot on"></span>
+            <span class="led-dot"></span>
+            <span class="led-dot"></span>
+          </div>
+          <img class="mod-3d-icon mod-3d-pet" src="/images/home/icon_pet.png" alt="小比熊小窝" loading="eager">
+        </div>
+        <button class="mod-btn" id="quickPetBtn" type="button">进入小窝 →</button>
+      </article>
 
-        <!-- 核心功能 4：欢乐斗地主 (已就绪·立即畅玩) -->
-        <div class="feature-card card-featured">
-          <div class="card-top">
-            <div class="card-icon-box">🃏</div>
-            <div class="card-tag tag-ready">
-              <span>⚡</span>
-              <span>双模式畅玩</span>
-            </div>
-          </div>
-          <div class="card-content">
-            <h3>欢乐斗地主 · 甜蜜牌局</h3>
-            <p>1v1欢乐二人让牌局 · 2人+AI小比熊三人局 · 奶油手绘茶桌 · 互动表情包与骨头币联动</p>
-          </div>
-          <div class="card-action-row">
-            <button class="primary-enter-btn" id="quickDdzBtn">
-              <span>进入牌桌</span>
-              <span>➜</span>
-            </button>
-            <button class="custom-room-btn" id="customDdzBtn">
-              自定义房间
-            </button>
-          </div>
+      <!-- 04 欢乐斗地主 -->
+      <article class="mod-card mod-yellow" id="cardDdz" data-action="enter-doudizhu">
+        <span class="mod-notch mod-notch-dark" aria-hidden="true"></span>
+        <div class="mod-head">
+          <div class="mod-title"><span class="mod-num">04</span> 欢乐斗地主</div>
+          <div class="mod-desc">双模式牌局 · 2人/AI</div>
         </div>
+        <div class="mod-visual">
+          <div class="led-col" aria-hidden="true">
+            <span class="led-dot on"></span>
+            <span class="led-dot"></span>
+            <span class="led-dot"></span>
+            <span class="led-dot"></span>
+          </div>
+          <img class="mod-3d-icon" src="/images/home/icon_doudizhu.png" alt="欢乐斗地主" loading="eager">
+        </div>
+        <button class="mod-btn" id="quickDdzBtn" type="button">进入牌桌 →</button>
+      </article>
+    </section>
 
-        <!-- 核心功能 5：私人放映厅 · 一起看电影 (已就绪·全端同步) -->
-        <div class="feature-card card-featured card-pet-wide">
-          <div class="card-top">
-            <div class="card-icon-box">🎬</div>
-            <div class="card-tag tag-ready">
-              <span>⚡</span>
-              <span>同步观影</span>
-            </div>
-          </div>
-          <div class="card-content">
-            <h3>私人放映厅 · 一起看电影</h3>
-            <p>手机 / iPad / 电脑全端自适应 · 支持 B站链接与视频直链 · 毫秒级同步进度与实时弹幕聊天</p>
-          </div>
-          <div class="card-action-row">
-            <button class="primary-enter-btn" id="openCinemaBtn">
-              <span>进入放映厅</span>
-              <span>➜</span>
-            </button>
-            <button class="custom-room-btn" id="cinemaGuideBtn">
-              怎么看剧？
-            </button>
-          </div>
-        </div>
+    <!-- 05 私人放映厅（通栏黑底荧光绿） -->
+    <section class="cinema-bar" id="cardCinema" data-action="enter-cinema">
+      <div class="cinema-leds" aria-hidden="true">
+        <span class="bar-lime"></span>
+        <span class="bar-pink"></span>
       </div>
-    </main>
-
-    <!-- 底部暖心寄语 -->
-    <footer class="footer-bar">
-      <div class="quote-bubble">
-        <span>🐾</span>
-        <span id="quoteText">每一次下笔，都是属于我们两人的心有灵犀 💕</span>
+      <div class="cinema-info">
+        <span class="mod-num">05</span>
+        <h2>私人放映厅 · 同步观影</h2>
+        <p>多端自适应 · 毫秒级进度与弹幕</p>
       </div>
+      <img class="cinema-3d-icon" src="/images/home/icon_cinema.png" alt="私人放映厅" loading="eager">
+      <div class="cinema-actions">
+        <button class="btn-lime" id="openCinemaBtn" type="button">进入 →</button>
+        <button class="cinema-guide" id="cinemaGuideBtn" type="button" data-action="cinema-help">怎么看剧?</button>
+      </div>
+    </section>
+
+    <!-- 底部硬件控制条：自定义房间 -->
+    <section class="hardware-dock screws" id="openCustomRoomDock" data-action="custom-room" role="button" tabindex="0" aria-label="自定义房间">
+      <div class="dock-label">
+        + 自定义房间 <span>// CUSTOM ROOM</span>
+      </div>
+      <div class="dock-controls" aria-hidden="true">
+        <div class="hw-switch"></div>
+        <div class="hw-knob"></div>
+        <span class="hw-led"></span>
+      </div>
+    </section>
+
+    <!-- 底部彩蛋状态行 -->
+    <footer class="te-footer">
+      <span class="quote-line">🐾 <span id="quoteText">今天也超级超级喜欢你呀</span></span>
+      <span class="ver-tag">VER 2.0</span>
     </footer>
-  </div>
+  </main>
 
-  <!-- 1. 自定义房间号弹窗 -->
+  <!-- 1. 自定义房间号弹窗（支持切换游戏 + 输入专属房间号） -->
   <div class="modal-overlay" id="roomModal">
     <div class="modal-dialog">
-      <div class="modal-icon">🗝️</div>
-      <div class="modal-title">自定义游戏房间</div>
-      <div class="modal-desc">输入属于你们二人的专属房间号（双方输入相同房间号即可连线）：</div>
+      <div class="modal-badge">[ CUSTOM ROOM // LINK ]</div>
+      <div class="modal-title">🗝️ 自定义游戏房间</div>
+      <div class="modal-desc">选择要游玩的项目并输入你们二人的专属房间号（双方填相同房间号即可连线）：</div>
+
+      <div class="room-game-selector" id="roomGameSelector">
+        <button type="button" class="game-chip active" data-target="game">🎨 你画我猜</button>
+        <button type="button" class="game-chip" data-target="gomoku">♟️ 五子棋</button>
+        <button type="button" class="game-chip" data-target="pet">🐶 小比熊</button>
+        <button type="button" class="game-chip" data-target="doudizhu">🃏 斗地主</button>
+      </div>
+
       <input type="text" class="modal-input" id="roomInput" placeholder="例如: tingting520" maxlength="20">
       <div class="modal-btn-row">
-        <button class="modal-btn modal-btn-cancel" id="cancelRoomBtn">取消</button>
-        <button class="modal-btn modal-btn-primary" id="enterRoomConfirmBtn">立即连线进入</button>
+        <button class="modal-btn modal-btn-cancel" id="cancelRoomBtn" type="button">取消</button>
+        <button class="modal-btn modal-btn-primary" id="enterRoomConfirmBtn" type="button">立即连线进入</button>
       </div>
     </div>
   </div>
 
-  <!-- 2. 筹备中功能温馨提示弹窗 -->
+  <!-- 2. 筹备中功能提示弹窗（保留兼容） -->
   <div class="modal-overlay" id="upcomingModal">
     <div class="modal-dialog">
-      <div class="modal-icon">♟️</div>
+      <div class="modal-badge">[ MODULE STATUS ]</div>
       <div class="modal-title" id="upcomingModalTitle">功能筹备中</div>
-      <div class="modal-desc" id="upcomingModalDesc">五子棋小游戏正在紧锣密鼓设计中，马上就会上线！</div>
-      <button class="modal-btn modal-btn-primary" id="closeUpcomingBtn">好的，等你们上线 💕</button>
+      <div class="modal-desc" id="upcomingModalDesc">功能正在紧锣密鼓开发中！</div>
+      <button class="modal-btn modal-btn-primary" id="closeUpcomingBtn" type="button" style="width:100%;">好的 💕</button>
     </div>
   </div>
 
   <!-- 3. 大厅云端共享画册弹窗 -->
   <div class="modal-overlay" id="lobbyGalleryModal">
     <div class="modal-dialog gallery-dialog">
+      <div class="modal-badge">[ CLOUD ARCHIVE // SWEET520 ]</div>
       <div class="modal-title">📖 我们的共享画册</div>
       <div class="modal-desc">两人一起画过的拍立得画作永久珍藏在这里（点击卡片可查看大图）：</div>
-      <div id="emptyGalleryTip" style="display:none; color:#9CA3AF; padding:20px 0; font-size:13px;">
+      <div id="emptyGalleryTip" style="display:none; color:#6b7280; padding:20px 0; font-size:13px;">
         还没有保存的画作哦，快去游戏中画一幅吧~ 🎨
       </div>
       <div class="gallery-grid" id="lobbyGalleryGrid"></div>
       <div style="margin-top:14px;">
-        <button class="modal-btn modal-btn-cancel" id="closeLobbyGalleryBtn" style="width:100%;">返回大厅</button>
+        <button class="modal-btn modal-btn-cancel" id="closeLobbyGalleryBtn" type="button" style="width:100%;">返回大厅</button>
       </div>
     </div>
   </div>
@@ -212,9 +213,9 @@
   <div class="modal-overlay" id="lobbyPreviewModal">
     <div class="modal-dialog preview-dialog">
       <div class="preview-header">
-        <button class="back-pill-btn" id="closeLobbyPreviewBtn">← 返回画册</button>
+        <button class="back-pill-btn" id="closeLobbyPreviewBtn" type="button">← 返回画册</button>
         <span class="preview-word-title" id="lobbyPreviewTitle">画作详情</span>
-        <button class="delete-pill-btn" id="deleteLobbyPhotoBtn" title="删除这张画作">🗑️</button>
+        <button class="delete-pill-btn" id="deleteLobbyPhotoBtn" type="button" title="删除这张画作">🗑️</button>
       </div>
       <div class="preview-img-box">
         <img id="lobbyPreviewImg" src="" alt="画作大图">
@@ -226,11 +227,12 @@
   <!-- 5. 修改个人头像与昵称弹窗 -->
   <div class="modal-overlay" id="profileModal">
     <div class="modal-dialog">
-      <div class="modal-icon">✨</div>
-      <div class="modal-title">修改我的头像与昵称</div>
-      <div class="modal-desc">修改后将在你画我猜、五子棋、欢乐斗地主与小比熊小窝全局生效～</div>
+      <div class="modal-badge">[ OPERATOR // PROFILE ]</div>
+      <div class="modal-title">✨ 修改头像与昵称</div>
+      <div class="modal-desc">修改后将在你画我猜、五子棋、斗地主与小比熊小窝全局生效～</div>
       <div class="profile-avatar-grid" id="profileAvatarGrid">
-        <button type="button" class="avatar-option active" data-avatar="🐱">🐱</button>
+        <button type="button" class="avatar-option active" data-avatar="🦌">🦌</button>
+        <button type="button" class="avatar-option" data-avatar="🐱">🐱</button>
         <button type="button" class="avatar-option" data-avatar="🐶">🐶</button>
         <button type="button" class="avatar-option" data-avatar="🐰">🐰</button>
         <button type="button" class="avatar-option" data-avatar="🐻">🐻</button>
@@ -240,13 +242,12 @@
         <button type="button" class="avatar-option" data-avatar="🐷">🐷</button>
         <button type="button" class="avatar-option" data-avatar="🐥">🐥</button>
         <button type="button" class="avatar-option" data-avatar="🦄">🦄</button>
-        <button type="button" class="avatar-option" data-avatar="🐸">🐸</button>
         <button type="button" class="avatar-option" data-avatar="🐯">🐯</button>
       </div>
       <input type="text" class="modal-input" id="profileNameInput" placeholder="输入你的专属昵称" maxlength="12">
       <div class="modal-btn-row">
-        <button class="modal-btn modal-btn-cancel" id="cancelProfileBtn">取消</button>
-        <button class="modal-btn modal-btn-primary" id="saveProfileBtn">保存资料</button>
+        <button class="modal-btn modal-btn-cancel" id="cancelProfileBtn" type="button">取消</button>
+        <button class="modal-btn modal-btn-primary" id="saveProfileBtn" type="button">保存资料</button>
       </div>
     </div>
   </div>
@@ -254,16 +255,16 @@
   <!-- 6. 私人放映厅使用指引弹窗 -->
   <div class="modal-overlay" id="cinemaGuideModal">
     <div class="modal-dialog">
-      <div class="modal-icon">🎬</div>
-      <div class="modal-title">怎么一起看电影？</div>
+      <div class="modal-badge">[ CINEMA // GUIDE ]</div>
+      <div class="modal-title">🎬 怎么一起看电影？</div>
       <div class="modal-desc" style="text-align:left; line-height:1.7;">
-        1️⃣ 点 <strong>进入放映厅</strong>，输入账号密码登录（第一次可先用小助手发的初始密码，或用同一房间密码直接进房）。<br>
+        1️⃣ 点 <strong>进入</strong>，输入账号密码登录（或点开房间后用房间密码进房）。<br>
         2️⃣ 房主在右侧点 <strong>添加视频</strong>，直接粘贴 <strong>B站链接</strong> 或 MP4/m3u8 视频直链即可（不占服务器流量，1080P 超流畅）。<br>
         3️⃣ <strong>双方同步</strong>：一个人暂停、快进或选集，另一边手机 / iPad / 电脑会毫秒级同步，还能边看边发弹幕聊天！
       </div>
       <div class="modal-btn-row">
-        <button class="modal-btn modal-btn-cancel" id="closeCinemaGuideBtn">关闭</button>
-        <button class="modal-btn modal-btn-primary" id="goCinemaFromGuideBtn">立即进入放映厅 ➜</button>
+        <button class="modal-btn modal-btn-cancel" id="closeCinemaGuideBtn" type="button">关闭</button>
+        <button class="modal-btn modal-btn-primary" id="goCinemaFromGuideBtn" type="button">立即进入放映厅 ➜</button>
       </div>
     </div>
   </div>
