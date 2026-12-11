@@ -27,6 +27,7 @@ const energyVal = document.getElementById('energyVal');
 const energyBar = document.getElementById('energyBar');
 const statEnergyBox = document.getElementById('statEnergyBox');
 
+const petStageCard = document.getElementById('petStageCard');
 const presenceDot = document.getElementById('presenceDot');
 const presenceText = document.getElementById('presenceText');
 const daytimePill = document.getElementById('daytimePill');
@@ -51,6 +52,7 @@ const btnPlay = document.getElementById('btnPlay');
 const btnSleep = document.getElementById('btnSleep');
 const sleepBtnIcon = document.getElementById('sleepBtnIcon');
 const sleepBtnLabel = document.getElementById('sleepBtnLabel');
+const sleepBtnSub = document.getElementById('sleepBtnSub');
 
 const tabBtns = document.querySelectorAll('.tab-btn');
 const tabLogs = document.getElementById('tabLogs');
@@ -166,20 +168,39 @@ function playCuteSound(type) {
   } catch (e) {}
 }
 
-// ==================== 现实昼夜氛围自动切换 ====================
-function updateDaytimeTheme() {
-  const hour = new Date().getHours();
+// ==================== 晚安星环灯与星际昼夜氛围 ====================
+let isNightLampOn = false;
+
+function applyNightLamp(on) {
+  isNightLampOn = Boolean(on);
   document.body.classList.remove('theme-day', 'theme-sunset', 'theme-night');
-  if (hour >= 6 && hour < 18) {
-    document.body.classList.add('theme-day');
-    daytimePill.textContent = '☀️ 暖阳窗边';
-  } else if (hour >= 18 && hour < 20) {
-    document.body.classList.add('theme-sunset');
-    daytimePill.textContent = '🌇 温柔晚霞';
-  } else {
-    document.body.classList.add('theme-night');
-    daytimePill.textContent = '🌙 晚安小台灯';
+  document.body.classList.add(isNightLampOn ? 'theme-night' : 'theme-day');
+  if (petStageCard) {
+    petStageCard.classList.toggle('night-mode', isNightLampOn);
   }
+  if (daytimePill) {
+    daytimePill.classList.toggle('is-on', isNightLampOn);
+  }
+}
+
+function updateDaytimeTheme() {
+  const savedPref = localStorage.getItem('pet_star_lamp');
+  if (savedPref === 'on' || savedPref === 'off') {
+    applyNightLamp(savedPref === 'on');
+    return;
+  }
+  const hour = new Date().getHours();
+  applyNightLamp(hour < 6 || hour >= 20);
+}
+
+function initNightLampToggle() {
+  if (!daytimePill) return;
+  daytimePill.addEventListener('click', () => {
+    const nextState = !isNightLampOn;
+    localStorage.setItem('pet_star_lamp', nextState ? 'on' : 'off');
+    applyNightLamp(nextState);
+    showToast(nextState ? '🌙 晚安星环灯已点亮，进入柔暗星空模式' : '☀️ 晚安星环灯已关闭，恢复明亮观景舱');
+  });
 }
 
 // ==================== 初始化与连接 ====================
@@ -187,6 +208,7 @@ window.addEventListener('DOMContentLoaded', () => {
   updateDaytimeTheme();
   setInterval(updateDaytimeTheme, 60000);
 
+  initNightLampToggle();
   initSoundToggle();
   initTabs();
   initInteractions();
@@ -432,11 +454,11 @@ socket.on('pet_event', (evt) => {
   } else if (evt.animation === 'bath') {
     playCuteSound('bath');
     playTemporaryAction('bath', 'anim-bath', 3200, { mode: 'mode-bath' });
-    spawnParticles(['🫧', '✨', '💧', '🌸'], 9);
+    spawnParticles(['✨', '💧', '⭐', '🧼'], 8);
   } else if (evt.animation === 'play') {
     playCuteSound('eat');
     playTemporaryAction('play', 'anim-play-chase', 3000, { mode: 'mode-play' });
-    spawnParticles(['🎾', '⭐', '🐾', '💕'], 8);
+    spawnParticles(['🟢', '⚡', '⭐', '🐾'], 8);
   } else if (evt.animation === 'sleep') {
     updateBasePose();
     spawnParticles(['💤', '🌙', '✨'], 5);
@@ -487,8 +509,15 @@ function renderPetStats(pet) {
   energyBar.style.width = `${pet.energy}%`;
   statEnergyBox.classList.toggle('is-low', pet.energy < 25);
 
-  sleepBtnIcon.textContent = pet.is_sleeping ? '☀️' : '🌙';
+  if (sleepBtnIcon) {
+    sleepBtnIcon.innerHTML = pet.is_sleeping
+      ? '<svg class="key-svg" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="2"/><path d="M12 3V5M12 19V21M3 12H5M19 12H21M5.6 5.6L7 7M17 17L18.4 18.4M5.6 18.4L7 17M17 7L18.4 5.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>'
+      : '<svg class="key-svg" viewBox="0 0 24 24" fill="none"><path d="M16.5 4.8A7.8 7.8 0 1 0 19.8 15.8A6.4 6.4 0 1 1 16.5 4.8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  }
   sleepBtnLabel.textContent = pet.is_sleeping ? '叫醒' : '哄睡';
+  if (sleepBtnSub) {
+    sleepBtnSub.textContent = pet.is_sleeping ? '// WAKE' : '// SLEEP';
+  }
 }
 
 function renderBichonVisuals(pet) {
