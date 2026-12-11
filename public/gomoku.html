@@ -43,11 +43,10 @@
 
       <!-- 主工作区：手机单列 / 平板&PC左右双栏座舱 -->
       <div class="workspace">
-        <!-- 双方对战状态与计分板 -->
-        <section class="vs-panel screws">
+        <!-- 双方对战状态与三段式机械仪表盘 -->
+        <section class="vs-panel">
           <!-- 执黑方（先手） -->
-          <div class="player-side left">
-            <div class="piece-indicator p-quantum-b" id="indBlack"></div>
+          <div class="player-bay left screws">
             <div class="player-meta">
               <div class="player-name-row">
                 <span id="blackPlayerAvatar">🐶</span>
@@ -58,19 +57,32 @@
                 <span class="ready-tag not-ready" id="blackReadyTag">空缺</span>
               </div>
             </div>
+            <canvas class="piece-canvas" id="indBlack"></canvas>
           </div>
 
-          <!-- 中间回合状态与总比分 -->
-          <div class="score-center">
+          <!-- 中间回合状态、LED 矩阵与总比分 -->
+          <div class="score-bay">
             <div class="turn-pill" id="turnIndicatorPill">
               <span id="turnText">等待双方准备开局</span>
             </div>
-            <div class="score-num" id="vsScoreText">0 : 0</div>
+            <div class="score-led-row">
+              <div class="bay-leds left" id="ledsBlack" aria-hidden="true">
+                <span class="led"></span>
+                <span class="led"></span>
+                <span class="led"></span>
+              </div>
+              <div class="score-num" id="vsScoreText">0 : 0</div>
+              <div class="bay-leds right" id="ledsWhite" aria-hidden="true">
+                <span class="led"></span>
+                <span class="led"></span>
+                <span class="led"></span>
+              </div>
+            </div>
           </div>
 
           <!-- 执白方（后手） -->
-          <div class="player-side right">
-            <div class="piece-indicator p-quantum-w" id="indWhite"></div>
+          <div class="player-bay right screws">
+            <canvas class="piece-canvas" id="indWhite"></canvas>
             <div class="player-meta">
               <div class="player-name-row">
                 <span id="whitePlayerAvatar">🐱</span>
@@ -84,33 +96,65 @@
           </div>
         </section>
 
-        <!-- 15x15 炫彩边框棋盘 -->
+        <!-- 15x15 炫彩边框与精密刻度棋盘 -->
         <section class="board-stage">
           <div class="board-frame">
-            <div class="board-bezel screws" id="boardContainer">
-              <canvas id="gomokuCanvas"></canvas>
+            <div class="board-bezel">
+              <span class="bezel-screw tl" aria-hidden="true"></span>
+              <span class="bezel-screw tr" aria-hidden="true"></span>
+              <span class="bezel-screw bl" aria-hidden="true"></span>
+              <span class="bezel-screw br" aria-hidden="true"></span>
+
+              <div class="ruler-top" aria-hidden="true">
+                <span class="cobalt-tab"></span>
+                <span class="ruler-ticks h"></span>
+                <span class="cobalt-tab"></span>
+              </div>
+
+              <div class="board-mid-row">
+                <div class="board-canvas-slot" id="boardContainer">
+                  <canvas id="gomokuCanvas"></canvas>
+                </div>
+                <div class="ruler-right" aria-hidden="true">
+                  <span class="cobalt-tab-v"></span>
+                  <span class="ruler-ticks v"></span>
+                </div>
+              </div>
+
+              <div class="ruler-bottom" aria-hidden="true">
+                <span class="cobalt-tab"></span>
+                <span class="ruler-ticks h"></span>
+                <span class="cobalt-tab"></span>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- 底部 4 撞色硬件操作按键（平板/电脑端自动呈 2x2 对称阵列） -->
+        <!-- 底部 4 撞色硬件操作按键（带斜纹散热孔与扬声器开孔） -->
         <section class="action-dock screws">
-          <button type="button" class="hw-btn ready" id="readyBtn">
-            <span class="btn-main">⚡ 准备对局</span>
-            <span class="btn-sub">// READY</span>
-          </button>
-          <button type="button" class="hw-btn undo" id="undoBtn" disabled>
-            <span class="btn-main">↶ 悔棋</span>
-            <span class="btn-sub">// UNDO</span>
-          </button>
-          <button type="button" class="hw-btn draw" id="drawBtn" disabled>
-            <span class="btn-main">🤝 求和</span>
-            <span class="btn-sub">// DRAW</span>
-          </button>
-          <button type="button" class="hw-btn resign" id="surrenderBtn" disabled>
-            <span class="btn-main">🏳️ 认输</span>
-            <span class="btn-sub">// RESIGN</span>
-          </button>
+          <div class="dock-vent-bar" aria-hidden="true">
+            <div class="vent-slash"></div>
+            <div class="vent-groove"></div>
+            <div class="vent-speaker"></div>
+          </div>
+          <div class="action-btn-grid">
+            <button type="button" class="hw-btn ready screws" id="readyBtn">
+              <span class="btn-main">⚡ 准备对局</span>
+              <span class="btn-sub">// READY</span>
+            </button>
+            <button type="button" class="hw-btn undo screws" id="undoBtn" disabled>
+              <span class="btn-main">↶ 悔棋</span>
+              <span class="btn-sub">// UNDO</span>
+            </button>
+            <button type="button" class="hw-btn draw screws" id="drawBtn" disabled>
+              <span class="btn-main">🤝 求和</span>
+              <span class="btn-sub">// DRAW</span>
+            </button>
+            <button type="button" class="hw-btn resign screws" id="surrenderBtn" disabled>
+              <span class="btn-main">🏳️ 认输</span>
+              <span class="btn-sub">// RESIGN</span>
+            </button>
+          </div>
         </section>
       </div>
     </main>
@@ -136,8 +180,7 @@
             <span class="skin-active-badge">ACTIVE // 选中</span>
             <span class="skin-code">01</span>
             <div class="skin-preview">
-              <span class="sp-disc p-quantum-b"></span>
-              <span class="sp-disc p-quantum-w"></span>
+              <canvas class="skin-preview-canvas" data-skin-preview="quantum"></canvas>
             </div>
             <div class="skin-name">量子双核</div>
             <div class="skin-sub">黑蓝 vs 白橙</div>
@@ -147,8 +190,7 @@
             <span class="skin-active-badge">ACTIVE // 选中</span>
             <span class="skin-code">02</span>
             <div class="skin-preview">
-              <span class="sp-disc p-mecha-b"></span>
-              <span class="sp-disc p-mecha-w"></span>
+              <canvas class="skin-preview-canvas" data-skin-preview="mecha"></canvas>
             </div>
             <div class="skin-name">机甲脉冲</div>
             <div class="skin-sub">钴蓝 vs 赤橙</div>
@@ -158,8 +200,7 @@
             <span class="skin-active-badge">ACTIVE // 选中</span>
             <span class="skin-code">03</span>
             <div class="skin-preview">
-              <span class="sp-disc p-crystal-b"></span>
-              <span class="sp-disc p-crystal-w"></span>
+              <canvas class="skin-preview-canvas" data-skin-preview="crystal"></canvas>
             </div>
             <div class="skin-name">全息晶体</div>
             <div class="skin-sub">深紫 vs 翡翠</div>

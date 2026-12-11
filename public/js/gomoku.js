@@ -25,6 +25,8 @@ const whiteReadyTag = document.getElementById('whiteReadyTag');
 const turnIndicatorPill = document.getElementById('turnIndicatorPill');
 const turnText = document.getElementById('turnText');
 const vsScoreText = document.getElementById('vsScoreText');
+const ledsBlack = document.getElementById('ledsBlack');
+const ledsWhite = document.getElementById('ledsWhite');
 
 const boardContainer = document.getElementById('boardContainer');
 const gomokuCanvas = document.getElementById('gomokuCanvas');
@@ -190,6 +192,7 @@ function playVictorySound() {
 // 2. 页面启动与玩家初始化
 window.addEventListener('DOMContentLoaded', () => {
   syncSkinIndicators();
+  renderSkinModalPreviews();
   setupCanvasSize();
 
   let resizeRaf = null;
@@ -304,12 +307,48 @@ function setupSoundToggle() {
 }
 
 // 皮肤同步与独立弹窗控制（仅点击皮肤按钮弹出）
+function renderPieceCanvas(canvas, side, skin) {
+  if (!canvas || !canvas.getContext) return;
+  const cssSize = 34;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const px = Math.round(cssSize * dpr);
+  if (canvas.width !== px || canvas.height !== px) {
+    canvas.width = px;
+    canvas.height = px;
+  }
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, cssSize, cssSize);
+  drawTechPiece(c, cssSize / 2, cssSize / 2, 13.5, side, skin);
+}
+
+function renderSkinModalPreviews() {
+  const previewCanvases = document.querySelectorAll('.skin-preview-canvas[data-skin-preview]');
+  const w = 86;
+  const h = 50;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  previewCanvases.forEach(canvas => {
+    const skinKey = canvas.getAttribute('data-skin-preview') || 'quantum';
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    const c = canvas.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    drawTechPiece(c, 28, 22, 15.5, 'black', skinKey);
+    drawTechPiece(c, 56, 28, 15.5, 'white', skinKey);
+  });
+}
+
 function syncSkinIndicators() {
   if (skinStatus) {
     skinStatus.textContent = `SKIN: ${SKIN_NAMES[currentSkin] || '量子双核'}`;
   }
-  if (indBlack) indBlack.className = `piece-indicator p-${currentSkin}-b`;
-  if (indWhite) indWhite.className = `piece-indicator p-${currentSkin}-w`;
+  renderPieceCanvas(indBlack, 'black', currentSkin);
+  renderPieceCanvas(indWhite, 'white', currentSkin);
 }
 
 function setupSkinModal() {
@@ -322,6 +361,7 @@ function setupSkinModal() {
   skinToggleBtn.addEventListener('click', () => {
     pendingSkin = currentSkin;
     syncCardSelection(pendingSkin);
+    renderSkinModalPreviews();
     skinModal.style.display = 'flex';
   });
 
@@ -375,93 +415,191 @@ function setupCanvasSize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-// 复用高辨识度科技棋子绘制函数
-function drawTechPiece(ctxRef, x, y, radius, side, skin) {
-  ctxRef.save();
-  ctxRef.shadowColor = 'rgba(15, 23, 42, 0.32)';
-  ctxRef.shadowBlur = radius * 0.45;
-  ctxRef.shadowOffsetY = radius * 0.18;
+// 1. 发光四角星芒星位（替换原来的圆点星位）
+function drawStarPoint(ctx, x, y, r) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#06b6d4';
+  ctx.shadowColor = '#22d3ee';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const nextA = a + Math.PI / 4;
+    ctx.lineTo(Math.cos(a) * r * 1.9, Math.sin(a) * r * 1.9);
+    ctx.lineTo(Math.cos(nextA) * r * 0.55, Math.sin(nextA) * r * 0.55);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// 2. 高精立体科技棋子（3层金属倒角 + 机械卡槽 + 能量核 + 多面水晶）
+function drawTechPiece(ctx, x, y, radius, side, skin) {
+  ctx.save();
+  const isBlack = side === 'black';
+
+  // 底部立体投影
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.42)';
+  ctx.shadowBlur = radius * 0.5;
+  ctx.shadowOffsetY = radius * 0.22;
 
   if (skin === 'quantum') {
-    const g = ctxRef.createRadialGradient(x - radius * 0.3, y - radius * 0.3, radius * 0.1, x, y, radius);
-    if (side === 'black') {
-      g.addColorStop(0, '#3b4252');
-      g.addColorStop(1, '#0f1218');
+    // === 01 量子双核：黑曜石+冰蓝核 vs 陶瓷白+信号橙核 ===
+    const outerG = ctx.createRadialGradient(x - radius * 0.35, y - radius * 0.35, radius * 0.1, x, y, radius);
+    if (isBlack) {
+      outerG.addColorStop(0, '#4b5563');
+      outerG.addColorStop(0.55, '#1e2430');
+      outerG.addColorStop(1, '#090b10');
     } else {
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(1, '#cbd5e1');
+      outerG.addColorStop(0, '#ffffff');
+      outerG.addColorStop(0.65, '#e2e8f0');
+      outerG.addColorStop(1, '#94a3b8');
     }
-    ctxRef.beginPath();
-    ctxRef.arc(x, y, radius, 0, Math.PI * 2);
-    ctxRef.fillStyle = g;
-    ctxRef.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = outerG;
+    ctx.fill();
 
-    ctxRef.shadowBlur = 6;
-    ctxRef.shadowColor = side === 'black' ? '#00e5ff' : '#ff5e00';
-    ctxRef.strokeStyle = side === 'black' ? '#00e5ff' : '#ff5e00';
-    ctxRef.lineWidth = Math.max(1.8, radius * 0.16);
-    ctxRef.beginPath();
-    ctxRef.arc(x, y, radius * 0.52, 0, Math.PI * 2);
-    ctxRef.stroke();
+    // 取消投影，画内部机械凹槽与4道装甲切缝
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = isBlack ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.18)';
+    ctx.lineWidth = Math.max(1.2, radius * 0.08);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * radius * 0.55, y + Math.sin(a) * radius * 0.55);
+      ctx.lineTo(x + Math.cos(a) * radius * 0.96, y + Math.sin(a) * radius * 0.96);
+      ctx.stroke();
+    }
+
+    // 发光能量环 + 内核
+    const coreColor = isBlack ? '#00e5ff' : '#ff6200';
+    const coreLight = isBlack ? '#b8f7ff' : '#ffe2b8';
+    ctx.save();
+    ctx.shadowColor = coreColor;
+    ctx.shadowBlur = radius * 0.45;
+    ctx.strokeStyle = coreColor;
+    ctx.lineWidth = Math.max(2, radius * 0.17);
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.48, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const coreG = ctx.createRadialGradient(x, y, 0, x, y, radius * 0.36);
+    coreG.addColorStop(0, coreLight);
+    coreG.addColorStop(0.6, coreColor);
+    coreG.addColorStop(1, isBlack ? '#0b192c' : '#9a3412');
+    ctx.fillStyle = coreG;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   } else if (skin === 'mecha') {
-    const g = ctxRef.createRadialGradient(x - radius * 0.25, y - radius * 0.25, radius * 0.1, x, y, radius);
-    if (side === 'black') {
-      g.addColorStop(0, '#3b82f6');
-      g.addColorStop(1, '#0b369c');
+    // === 02 机甲脉冲：钴蓝六角机甲 vs 赤焰橙六角机甲 ===
+    const g = ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.3, radius * 0.1, x, y, radius);
+    if (isBlack) {
+      g.addColorStop(0, '#60a5fa');
+      g.addColorStop(0.5, '#1d4ed8');
+      g.addColorStop(1, '#0b2266');
     } else {
-      g.addColorStop(0, '#ff9c38');
-      g.addColorStop(1, '#d94800');
+      g.addColorStop(0, '#fdba74');
+      g.addColorStop(0.5, '#f97316');
+      g.addColorStop(1, '#9a3412');
     }
-    ctxRef.beginPath();
-    ctxRef.arc(x, y, radius, 0, Math.PI * 2);
-    ctxRef.fillStyle = g;
-    ctxRef.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
 
-    ctxRef.strokeStyle = side === 'black' ? '#38f9ff' : '#fff3b0';
-    ctxRef.lineWidth = Math.max(1.8, radius * 0.18);
-    ctxRef.beginPath();
-    ctxRef.arc(x, y, radius * 0.62, 0, Math.PI * 2);
-    ctxRef.stroke();
+    ctx.shadowColor = 'transparent';
+    // 外圈金属斜边高光
+    ctx.strokeStyle = isBlack ? 'rgba(147,197,253,0.6)' : 'rgba(255,237,213,0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
-    ctxRef.fillStyle = side === 'black' ? '#e0faff' : '#ffffff';
-    ctxRef.beginPath();
-    ctxRef.arc(x, y, radius * 0.2, 0, Math.PI * 2);
-    ctxRef.fill();
+    // 内部六边形脉冲环
+    ctx.save();
+    ctx.strokeStyle = isBlack ? '#38f9ff' : '#fff7cc';
+    ctx.shadowColor = isBlack ? '#38f9ff' : '#ffea75';
+    ctx.shadowBlur = 6;
+    ctx.lineWidth = Math.max(1.8, radius * 0.14);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 - Math.PI / 6;
+      const px = x + Math.cos(a) * radius * 0.56;
+      const py = y + Math.sin(a) * radius * 0.56;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    // 中心发光核
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   } else {
-    // 03 全息晶体（八边形切面）
+    // === 03 全息晶体：多面切角深紫黑晶 vs 极光翡翠切面晶 ===
     const sides = 8;
-    ctxRef.beginPath();
+    const pts = [];
     for (let i = 0; i < sides; i++) {
-      const ang = (Math.PI * 2 * i) / sides - Math.PI / 8;
-      const px = x + radius * Math.cos(ang);
-      const py = y + radius * Math.sin(ang);
-      if (i === 0) ctxRef.moveTo(px, py);
-      else ctxRef.lineTo(px, py);
+      const a = (i * Math.PI * 2) / sides - Math.PI / 8;
+      pts.push([x + Math.cos(a) * radius, y + Math.sin(a) * radius]);
     }
-    ctxRef.closePath();
-    const g = ctxRef.createLinearGradient(x - radius, y - radius, x + radius, y + radius);
-    if (side === 'black') {
-      g.addColorStop(0, '#5b21b6');
-      g.addColorStop(0.5, '#1e1b4b');
-      g.addColorStop(1, '#9333ea');
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.closePath();
+
+    const g = ctx.createLinearGradient(x - radius, y - radius, x + radius, y + radius);
+    if (isBlack) {
+      g.addColorStop(0, '#7e22ce');
+      g.addColorStop(0.45, '#1e1b4b');
+      g.addColorStop(1, '#3b0764');
     } else {
       g.addColorStop(0, '#ecfdf5');
       g.addColorStop(0.5, '#34d399');
-      g.addColorStop(1, '#a7f3d0');
+      g.addColorStop(1, '#67e8f9');
     }
-    ctxRef.fillStyle = g;
-    ctxRef.fill();
-    ctxRef.strokeStyle = side === 'black' ? '#d8b4fe' : '#059669';
-    ctxRef.lineWidth = 1.6;
-    ctxRef.stroke();
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
 
-    ctxRef.fillStyle = side === 'black' ? 'rgba(216,180,254,0.35)' : 'rgba(255,255,255,0.65)';
-    ctxRef.beginPath();
-    ctxRef.arc(x - radius * 0.18, y - radius * 0.18, radius * 0.34, 0, Math.PI * 2);
-    ctxRef.fill();
+    // 切面折射棱线（让晶体真正有宝石切面感）
+    const innerR = radius * 0.52;
+    const innerPts = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i * Math.PI * 2) / sides - Math.PI / 8;
+      innerPts.push([x + Math.cos(a) * innerR, y + Math.sin(a) * innerR]);
+    }
+    ctx.strokeStyle = isBlack ? 'rgba(216,180,254,0.55)' : 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < sides; i++) {
+      ctx.beginPath();
+      ctx.moveTo(pts[i][0], pts[i][1]);
+      ctx.lineTo(innerPts[i][0], innerPts[i][1]);
+      ctx.stroke();
+    }
+    // 中心切面高光
+    ctx.beginPath();
+    innerPts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.closePath();
+    ctx.fillStyle = isBlack ? 'rgba(192,132,252,0.28)' : 'rgba(255,255,255,0.55)';
+    ctx.fill();
+    ctx.stroke();
   }
 
-  ctxRef.restore();
+  // 顶部玻璃反光高光（通用提亮）
+  ctx.shadowColor = 'transparent';
+  const gloss = ctx.createLinearGradient(x, y - radius, x, y);
+  gloss.addColorStop(0, 'rgba(255,255,255,0.45)');
+  gloss.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gloss;
+  ctx.beginPath();
+  ctx.ellipse(x, y - radius * 0.42, radius * 0.52, radius * 0.24, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
 }
 
 function drawBoard() {
@@ -508,19 +646,12 @@ function drawBoard() {
     ctx.stroke();
   }
 
-  // 4. 发光青色星位点
+  // 4. 发光青色四角星芒星位点
   const stars = [[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]];
   stars.forEach(([r, c]) => {
     const sx = pad + c * step;
     const sy = pad + r * step;
-    ctx.save();
-    ctx.fillStyle = '#06b6d4';
-    ctx.shadowColor = '#22d3ee';
-    ctx.shadowBlur = 7;
-    ctx.beginPath();
-    ctx.arc(sx, sy, Math.max(3, step * 0.14), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    drawStarPoint(ctx, sx, sy, Math.max(3, step * 0.14));
   });
 
   // 5. 绘制已落棋子
@@ -696,11 +827,17 @@ socket.on('gomoku_state', (data) => {
     if (currentTurn === 'black') {
       turnIndicatorPill.className = 'turn-pill black-turn';
       turnText.textContent = (myColor === 'black' ? '⚫ 轮到你执黑落子' : '⚫ 对方执黑落子中');
+      if (ledsBlack) ledsBlack.classList.add('turn-on');
+      if (ledsWhite) ledsWhite.classList.remove('turn-on');
     } else {
       turnIndicatorPill.className = 'turn-pill white-turn';
       turnText.textContent = (myColor === 'white' ? '⚪ 轮到你执白落子' : '⚪ 对方执白落子中');
+      if (ledsBlack) ledsBlack.classList.remove('turn-on');
+      if (ledsWhite) ledsWhite.classList.add('turn-on');
     }
   } else {
+    if (ledsBlack) ledsBlack.classList.remove('turn-on');
+    if (ledsWhite) ledsWhite.classList.remove('turn-on');
     readyBtn.disabled = false;
     readyBtn.classList.toggle('is-ready', isMyReady);
     readyBtn.innerHTML = isMyReady

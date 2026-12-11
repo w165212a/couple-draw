@@ -143,28 +143,57 @@ html, body {
   min-height: 0;
 }
 
-/* 对战记分面板（浅银+亮黄高对比状态标） */
+/* 对战记分面板（三段式机械仪表盘：左玩家槽 + 中间比分LED + 右玩家槽） */
 .vs-panel {
-  background: linear-gradient(180deg, #f8fafc 0%, #e4eaf2 100%);
-  border: 1.5px solid rgba(17, 19, 23, 0.2);
+  position: relative;
+  background: linear-gradient(180deg, #f4f7fb 0%, #dce3ec 100%);
+  border: 1.5px solid rgba(17, 19, 23, 0.22);
   border-radius: 16px;
-  padding: 9px 11px;
+  padding: 7px 13px;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
   gap: 8px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 5px 14px rgba(17, 19, 23, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 6px 16px rgba(17, 19, 23, 0.1);
 }
 
-.player-side {
+/* 左右金属防滑握把纹 */
+.vs-panel::before,
+.vs-panel::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 5px;
+  height: 38px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    0deg,
+    #f8fafc 0px,
+    #f8fafc 2px,
+    #64748b 2px,
+    #64748b 4px
+  );
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+.vs-panel::before { left: 4px; }
+.vs-panel::after { right: 4px; }
+
+.player-bay {
+  background: linear-gradient(180deg, #ffffff 0%, #edf2f7 100%);
+  border: 1.5px solid rgba(17, 19, 23, 0.18);
+  border-radius: 12px;
+  padding: 7px 9px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 7px;
   min-width: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(17, 19, 23, 0.06);
 }
 
-.player-side.right {
-  flex-direction: row-reverse;
+.player-bay.right {
   text-align: right;
 }
 
@@ -173,19 +202,20 @@ html, body {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  flex: 1;
 }
 
 .player-name-row {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 900;
   color: var(--ink-dark);
   min-width: 0;
 }
 
-.player-side.right .player-name-row {
+.player-bay.right .player-name-row {
   flex-direction: row-reverse;
 }
 
@@ -199,12 +229,12 @@ html, body {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--ink-muted);
   font-weight: 700;
   flex-wrap: wrap;
 }
-.player-side.right .player-sub { justify-content: flex-end; }
+.player-bay.right .player-sub { justify-content: flex-end; }
 
 .win-badge {
   background: #ffffff;
@@ -224,25 +254,51 @@ html, body {
   color: #15803d;
 }
 .ready-tag.not-ready {
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.85);
   color: var(--ink-muted);
 }
 
-/* 棋子徽章指示器 */
-.piece-indicator {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+/* 棋子 Canvas 徽章指示器 */
+.piece-canvas {
+  width: 34px;
+  height: 34px;
+  display: block;
   flex-shrink: 0;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
 }
 
-.score-center {
+.score-bay {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 2px;
+}
+
+.score-led-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.bay-leds {
+  display: flex;
+  flex-direction: column;
   gap: 3px;
 }
+
+.bay-leds .led {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  border: 0.5px solid rgba(17, 19, 23, 0.2);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.bay-leds.left .led:first-child { background: #00e5ff; box-shadow: 0 0 5px #00e5ff; }
+.bay-leds.right .led:first-child { background: #ff701a; box-shadow: 0 0 5px #ff701a; }
+.bay-leds.left.turn-on .led { background: #00e5ff; box-shadow: 0 0 6px #00e5ff; }
+.bay-leds.right.turn-on .led { background: #ff701a; box-shadow: 0 0 6px #ff701a; }
 
 .turn-pill {
   background: var(--c-yellow);
@@ -266,13 +322,13 @@ html, body {
 
 .score-num {
   font-family: "SF Mono", Menlo, Consolas, monospace;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 900;
   letter-spacing: 0.06em;
   color: var(--ink-dark);
 }
 
-/* 炫彩镭射 15x15 棋盘外壳 */
+/* 炫彩镭射 15x15 棋盘外壳（拉丝银内框 + 四角真实螺丝 + 钴蓝金属卡条 + 精密刻度尺） */
 .board-stage {
   display: flex;
   justify-content: center;
@@ -284,7 +340,6 @@ html, body {
 .board-frame {
   width: 100%;
   max-width: 500px;
-  aspect-ratio: 1 / 1;
   padding: 3px;
   border-radius: 18px;
   background: var(--holo-border);
@@ -293,15 +348,124 @@ html, body {
 }
 
 .board-bezel {
+  position: relative;
   flex: 1;
-  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+  background: linear-gradient(165deg, #f8fafc 0%, #e1e7ef 55%, #d6dee8 100%);
   border-radius: 15px;
-  padding: 9px;
+  padding: 9px 9px 9px 11px;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  gap: 5px;
   min-width: 0;
   min-height: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* 四角真实一字槽金属螺丝 */
+.bezel-screw {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 32%, #ffffff, #94a3b8 75%, #475569 100%);
+  border: 0.8px solid rgba(17, 19, 23, 0.38);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  z-index: 3;
+}
+.bezel-screw::after {
+  content: "";
+  position: absolute;
+  left: 1.5px;
+  right: 1.5px;
+  top: 50%;
+  height: 1px;
+  background: rgba(17, 19, 23, 0.45);
+  transform: translateY(-50%) rotate(-30deg);
+}
+.bezel-screw.tl { top: 7px; left: 7px; }
+.bezel-screw.tr { top: 7px; right: 7px; }
+.bezel-screw.bl { bottom: 7px; left: 7px; }
+.bezel-screw.br { bottom: 7px; right: 7px; }
+
+/* 顶部 & 底部钴蓝侧条与精密毫米刻度尺 */
+.ruler-top,
+.ruler-bottom {
+  height: 10px;
+  margin: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cobalt-tab {
+  width: 24px;
+  height: 5px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #0b52db, #2776ff, #0b52db);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.ruler-ticks.h {
+  flex: 1;
+  height: 8px;
+  background-image:
+    repeating-linear-gradient(90deg, #475569 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(90deg, #1e293b 0 1.2px, transparent 1.2px 30px);
+  background-size: 100% 4px, 100% 8px;
+  background-position: bottom left, bottom left;
+  background-repeat: no-repeat;
+  opacity: 0.72;
+}
+.ruler-bottom .ruler-ticks.h {
+  background-position: top left, top left;
+}
+
+.board-mid-row {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+}
+
+.board-canvas-slot {
+  flex: 1;
+  min-width: 0;
+  aspect-ratio: 1 / 1;
+  position: relative;
+}
+
+.ruler-right {
+  width: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 0;
+  flex-shrink: 0;
+}
+
+.cobalt-tab-v {
+  width: 5px;
+  height: 46px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #0b52db, #2776ff, #0b52db);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.ruler-ticks.v {
+  flex: 1;
+  width: 8px;
+  background-image:
+    repeating-linear-gradient(0deg, #475569 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(0deg, #1e293b 0 1.2px, transparent 1.2px 30px);
+  background-size: 4px 100%, 8px 100%;
+  background-position: left top, left top;
+  background-repeat: no-repeat;
+  opacity: 0.72;
 }
 
 #gomokuCanvas {
@@ -311,22 +475,74 @@ html, body {
   border-radius: 8px;
   cursor: pointer;
   touch-action: manipulation;
+  box-shadow: 0 2px 10px rgba(17, 19, 23, 0.12);
 }
 
-/* 底部 4 撞色硬件操作按键 */
+/* 底部 4 撞色硬件操作按键（顶部散热孔+扬声器开孔，禁用态降饱和不发虚） */
 .action-dock {
   background: linear-gradient(180deg, #f4f7fb 0%, #dce3ec 100%);
-  border: 1.5px solid rgba(17, 19, 23, 0.2);
+  border: 1.5px solid rgba(17, 19, 23, 0.22);
   border-radius: 16px;
-  padding: 9px;
+  padding: 7px 9px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 6px 16px rgba(17, 19, 23, 0.1);
+}
+
+.dock-vent-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 6px;
+  height: 11px;
+}
+
+.vent-slash {
+  width: 58px;
+  height: 9px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    -55deg,
+    #475569 0px,
+    #475569 2px,
+    transparent 2px,
+    transparent 6px
+  );
+  opacity: 0.65;
+}
+
+.vent-groove {
+  flex: 1;
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #cbd5e1, #f8fafc);
+  border-top: 1px solid rgba(17, 19, 23, 0.16);
+}
+
+.vent-speaker {
+  width: 58px;
+  height: 9px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    #334155 0px,
+    #334155 2px,
+    transparent 2px,
+    transparent 5.5px
+  );
+  opacity: 0.72;
+}
+
+.action-btn-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 7px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 16px rgba(17, 19, 23, 0.1);
 }
 
 .hw-btn {
-  border: 1.5px solid rgba(17, 19, 23, 0.22);
+  border: 1.5px solid rgba(17, 19, 23, 0.24);
   border-radius: 12px;
   padding: 9px 4px;
   display: flex;
@@ -335,21 +551,22 @@ html, body {
   justify-content: center;
   gap: 2px;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 10px rgba(17, 19, 23, 0.14);
-  transition: transform 0.12s ease, opacity 0.15s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 4px 10px rgba(17, 19, 23, 0.14);
+  transition: transform 0.12s ease, filter 0.15s ease;
 }
 .hw-btn:active:not(:disabled) { transform: scale(0.95); }
 .hw-btn:disabled {
-  opacity: 0.48;
+  opacity: 1;
+  filter: saturate(0.42) brightness(0.97);
   cursor: not-allowed;
-  box-shadow: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 2px 5px rgba(17, 19, 23, 0.08);
 }
 .hw-btn .btn-main { font-size: 12.5px; font-weight: 900; white-space: nowrap; }
 .hw-btn .btn-sub {
   font-family: "SF Mono", Menlo, monospace;
   font-size: 9px;
   font-weight: 700;
-  opacity: 0.86;
+  opacity: 0.9;
 }
 
 .hw-btn.ready { background: linear-gradient(180deg, #ff701a, var(--c-orange-dark)); color: #fff; }
@@ -517,42 +734,13 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 44px;
+  height: 50px;
 }
-.sp-disc {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
-}
-.sp-disc:last-child { margin-left: -8px; }
 
-/* 三款科技皮肤预览徽章样式 */
-.p-quantum-b {
-  background: radial-gradient(circle at 35% 30%, #3b4252, #111317 70%);
-  border: 2px solid #00e5ff;
-  box-shadow: inset 0 0 8px #00e5ff, 0 4px 8px rgba(0, 0, 0, 0.3);
-}
-.p-quantum-w {
-  background: radial-gradient(circle at 35% 30%, #ffffff, #cbd5e1 75%);
-  border: 2px solid #ff5e00;
-  box-shadow: inset 0 0 7px #ff5e00, 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-.p-mecha-b {
-  background: radial-gradient(circle at 35% 30%, #3b82f6, #0f3ca8 75%);
-  border: 2.5px solid #38f9ff;
-}
-.p-mecha-w {
-  background: radial-gradient(circle at 35% 30%, #ff9d3b, #e84e00 75%);
-  border: 2.5px solid #fff3b0;
-}
-.p-crystal-b {
-  background: conic-gradient(from 45deg, #2e1065, #6d28d9, #1e1b4b, #9333ea, #2e1065);
-  border: 2px solid #d8b4fe;
-}
-.p-crystal-w {
-  background: conic-gradient(from 45deg, #a7f3d0, #34d399, #ecfdf5, #6ee7b7, #a7f3d0);
-  border: 2px solid #059669;
+.skin-preview-canvas {
+  width: 86px;
+  height: 50px;
+  display: block;
 }
 
 .btn-primary-full {
@@ -834,8 +1022,8 @@ html, body {
   }
 
   .board-frame {
-    width: min(100cqw, 100cqh);
-    height: min(100cqw, 100cqh);
+    width: min(100cqw, calc(100cqh - 20px));
+    height: auto;
     max-width: 100%;
     max-height: 100%;
   }
@@ -844,25 +1032,30 @@ html, body {
     grid-column: 2;
     grid-row: 1;
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
+    padding: 8px 13px;
   }
 
-  .player-side.right {
-    flex-direction: row;
+  .player-bay.right {
+    flex-direction: row-reverse;
     text-align: left;
   }
-  .player-side.right .player-name-row {
+  .player-bay.right .player-name-row {
     flex-direction: row;
   }
-  .player-side.right .player-sub {
+  .player-bay.right .player-sub {
     justify-content: flex-start;
   }
 
   .action-dock {
     grid-column: 2;
     grid-row: 2;
+    align-self: start;
+    gap: 10px;
+  }
+
+  .action-btn-grid {
     grid-template-columns: repeat(2, 1fr);
-    align-content: start;
     gap: 10px;
   }
 
