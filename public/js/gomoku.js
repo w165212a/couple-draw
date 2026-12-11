@@ -1,4 +1,4 @@
-// 双人对弈五子棋核心逻辑 (情侣定制版)
+// 双人对弈五子棋核心逻辑（GOMOKU_UNIT.02 浅银科技机能版）
 
 const socket = io();
 
@@ -8,12 +8,15 @@ const roomBtn = document.getElementById('roomBtn');
 const roomDisplay = document.getElementById('roomDisplay');
 const soundToggleBtn = document.getElementById('soundToggleBtn');
 const skinToggleBtn = document.getElementById('skinToggleBtn');
+const skinStatus = document.getElementById('skinStatus');
 
+const indBlack = document.getElementById('indBlack');
 const blackPlayerAvatar = document.getElementById('blackPlayerAvatar');
 const blackPlayerName = document.getElementById('blackPlayerName');
 const blackPlayerScore = document.getElementById('blackPlayerScore');
 const blackReadyTag = document.getElementById('blackReadyTag');
 
+const indWhite = document.getElementById('indWhite');
 const whitePlayerAvatar = document.getElementById('whitePlayerAvatar');
 const whitePlayerName = document.getElementById('whitePlayerName');
 const whitePlayerScore = document.getElementById('whitePlayerScore');
@@ -31,7 +34,6 @@ const readyBtn = document.getElementById('readyBtn');
 const undoBtn = document.getElementById('undoBtn');
 const drawBtn = document.getElementById('drawBtn');
 const surrenderBtn = document.getElementById('surrenderBtn');
-const restartBtn = document.getElementById('restartBtn');
 const editWheelBtn = document.getElementById('editWheelBtn');
 const editWheelInModalBtn = document.getElementById('editWheelInModalBtn');
 
@@ -42,6 +44,7 @@ const nameInput = document.getElementById('nameInput');
 const confirmNameBtn = document.getElementById('confirmNameBtn');
 
 const skinModal = document.getElementById('skinModal');
+const dismissSkinModalBtn = document.getElementById('dismissSkinModalBtn');
 const closeSkinModalBtn = document.getElementById('closeSkinModalBtn');
 const skinCards = document.querySelectorAll('.skin-card');
 
@@ -56,6 +59,7 @@ const acceptDrawBtn = document.getElementById('acceptDrawBtn');
 const rejectDrawBtn = document.getElementById('rejectDrawBtn');
 
 const wheelEditModal = document.getElementById('wheelEditModal');
+const dismissWheelEditBtn = document.getElementById('dismissWheelEditBtn');
 const wheelItemsList = document.getElementById('wheelItemsList');
 const newWheelItemInput = document.getElementById('newWheelItemInput');
 const addWheelItemBtn = document.getElementById('addWheelItemBtn');
@@ -72,10 +76,22 @@ const wheelPointer = document.getElementById('wheelPointer');
 const punishmentResultBanner = document.getElementById('punishmentResultBanner');
 const nextRoundBtn = document.getElementById('nextRoundBtn');
 
+// 皮肤体系
+const VALID_SKINS = ['quantum', 'mecha', 'crystal'];
+const SKIN_NAMES = {
+  quantum: '量子双核',
+  mecha: '机甲脉冲',
+  crystal: '全息晶体'
+};
+
+const savedRawSkin = localStorage.getItem('gomoku_skin') || 'quantum';
+let currentSkin = VALID_SKINS.includes(savedRawSkin) ? savedRawSkin : 'quantum';
+let pendingSkin = currentSkin;
+
 // 状态变量
 let roomName = 'sweet520';
 let playerName = '';
-let selectedAvatar = '🐱';
+let selectedAvatar = '🦌';
 let myColor = null; // 'black' | 'white' | 'spectator'
 let isMyReady = false;
 
@@ -84,7 +100,6 @@ let currentTurn = 'black';
 let gameStatus = 'waiting'; // 'waiting' | 'playing' | 'ended'
 let lastMove = null;
 let winningLine = null;
-let currentSkin = localStorage.getItem('gomoku_skin') || 'classic'; // 'classic' | 'pets' | 'gems'
 let soundEnabled = (localStorage.getItem('gomoku_sound') !== 'false');
 
 // 16项默认情侣语音通话即时小惩罚（支持房间内自定义修改同步，最多20项）
@@ -123,7 +138,6 @@ function initAudio() {
   }
 }
 
-// 模拟实木清脆落子声 "嗒~"
 function playStoneSound() {
   if (!soundEnabled) return;
   try {
@@ -151,14 +165,13 @@ function playStoneSound() {
   }
 }
 
-// 胜利祝贺音效
 function playVictorySound() {
   if (!soundEnabled) return;
   try {
     initAudio();
     if (!audioCtx) return;
     const now = audioCtx.currentTime;
-    const notes = [261.6, 329.6, 392.0, 523.3]; // C4, E4, G4, C5
+    const notes = [261.6, 329.6, 392.0, 523.3];
     notes.forEach((freq, idx) => {
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
@@ -176,11 +189,25 @@ function playVictorySound() {
 
 // 2. 页面启动与玩家初始化
 window.addEventListener('DOMContentLoaded', () => {
+  syncSkinIndicators();
   setupCanvasSize();
-  window.addEventListener('resize', () => {
-    setupCanvasSize();
-    drawBoard();
-  });
+
+  let resizeRaf = null;
+  const scheduleBoardRedraw = () => {
+    if (resizeRaf) cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = null;
+      setupCanvasSize();
+      drawBoard();
+    });
+  };
+
+  if (typeof ResizeObserver !== 'undefined' && boardContainer) {
+    const ro = new ResizeObserver(scheduleBoardRedraw);
+    ro.observe(boardContainer);
+  }
+  window.addEventListener('resize', scheduleBoardRedraw);
+  window.addEventListener('orientationchange', () => setTimeout(scheduleBoardRedraw, 180));
 
   initPlayerAndRoom();
   setupSkinModal();
@@ -197,13 +224,12 @@ function initPlayerAndRoom() {
   }
   roomDisplay.textContent = roomName;
 
-  // 复用本地昵称与头像
   const savedName = localStorage.getItem('couple_player_name');
   const savedAvatar = localStorage.getItem('couple_player_avatar');
 
   if (savedName) {
     playerName = savedName;
-    selectedAvatar = savedAvatar || '🐱';
+    selectedAvatar = savedAvatar || '🦌';
     joinGomoku();
   } else {
     setupAvatarPicker();
@@ -214,9 +240,7 @@ function initPlayerAndRoom() {
 function setupAvatarPicker() {
   const avatarButtons = avatarGrid.querySelectorAll('.avatar-btn');
   avatarButtons.forEach(btn => {
-    if (btn.getAttribute('data-avatar') === selectedAvatar) {
-      btn.classList.add('active');
-    }
+    btn.classList.toggle('active', btn.getAttribute('data-avatar') === selectedAvatar);
     btn.addEventListener('click', () => {
       avatarButtons.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
@@ -236,20 +260,30 @@ function setupAvatarPicker() {
     nameModal.style.display = 'none';
     joinGomoku();
   });
+
+  nameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') confirmNameBtn.click();
+  });
 }
 
 function joinGomoku() {
   socket.emit('gomoku_join', { room: roomName, name: playerName, avatar: selectedAvatar });
 }
 
-// 手机切后台断线重连后自动补回房间并刷新 Socket ID
 socket.on('connect', () => {
   if (playerName) {
     joinGomoku();
   }
 });
 
-// 复制房间分享链接
+if (homeNavBtn) {
+  homeNavBtn.addEventListener('click', (e) => {
+    if (gameStatus === 'playing' && !confirm('正在对弈中，确定要返回专属小世界首页吗？')) {
+      e.preventDefault();
+    }
+  });
+}
+
 roomBtn.addEventListener('click', () => {
   const shareUrl = `${window.location.origin}/gomoku.html?room=${encodeURIComponent(roomName)}`;
   navigator.clipboard.writeText(shareUrl).then(() => {
@@ -259,7 +293,6 @@ roomBtn.addEventListener('click', () => {
   });
 });
 
-// 音效切换
 function setupSoundToggle() {
   soundToggleBtn.addEventListener('click', () => {
     soundEnabled = !soundEnabled;
@@ -270,211 +303,276 @@ function setupSoundToggle() {
   soundToggleBtn.innerHTML = soundEnabled ? '<span>🔊 音效</span>' : '<span>🔇 静音</span>';
 }
 
-// 皮肤切换
+// 皮肤同步与独立弹窗控制（仅点击皮肤按钮弹出）
+function syncSkinIndicators() {
+  if (skinStatus) {
+    skinStatus.textContent = `SKIN: ${SKIN_NAMES[currentSkin] || '量子双核'}`;
+  }
+  if (indBlack) indBlack.className = `piece-indicator p-${currentSkin}-b`;
+  if (indWhite) indWhite.className = `piece-indicator p-${currentSkin}-w`;
+}
+
 function setupSkinModal() {
+  const syncCardSelection = (skinKey) => {
+    skinCards.forEach(c => {
+      c.classList.toggle('active', c.getAttribute('data-skin') === skinKey);
+    });
+  };
+
   skinToggleBtn.addEventListener('click', () => {
+    pendingSkin = currentSkin;
+    syncCardSelection(pendingSkin);
     skinModal.style.display = 'flex';
   });
-  closeSkinModalBtn.addEventListener('click', () => {
-    skinModal.style.display = 'none';
-  });
+
+  if (dismissSkinModalBtn) {
+    dismissSkinModalBtn.addEventListener('click', () => {
+      skinModal.style.display = 'none';
+    });
+  }
+
   skinModal.addEventListener('click', (e) => {
     if (e.target === skinModal) skinModal.style.display = 'none';
   });
 
   skinCards.forEach(card => {
-    if (card.getAttribute('data-skin') === currentSkin) {
-      card.classList.add('active');
-    }
     card.addEventListener('click', () => {
-      skinCards.forEach(c => c.classList.remove('active'));
-      card.classList.add('active');
-      currentSkin = card.getAttribute('data-skin');
-      localStorage.setItem('gomoku_skin', currentSkin);
-      drawBoard();
-      skinModal.style.display = 'none';
-      showToast('🎨 棋子皮肤已更新！');
+      pendingSkin = card.getAttribute('data-skin') || 'quantum';
+      syncCardSelection(pendingSkin);
     });
+  });
+
+  closeSkinModalBtn.addEventListener('click', () => {
+    currentSkin = VALID_SKINS.includes(pendingSkin) ? pendingSkin : 'quantum';
+    localStorage.setItem('gomoku_skin', currentSkin);
+    syncSkinIndicators();
+    drawBoard();
+    skinModal.style.display = 'none';
+    showToast(`🎨 已切换为【${SKIN_NAMES[currentSkin]}】棋子皮肤`);
   });
 }
 
-// 3. 画布高DPI适配与棋盘绘制
+// 3. 画布高DPI适配、统一坐标映射与科技风棋盘绘制
+function getBoardMetrics(size) {
+  const pad = size * 0.072;
+  const step = (size - pad * 2) / 14;
+  return { pad, step };
+}
+
 function setupCanvasSize() {
-  const rect = boardContainer.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  gomokuCanvas.width = rect.width * dpr;
-  gomokuCanvas.height = rect.height * dpr;
-  ctx.resetTransform();
-  ctx.scale(dpr, dpr);
+  if (!boardContainer || !gomokuCanvas) return;
+  const rect = gomokuCanvas.getBoundingClientRect();
+  if (rect.width < 20 || rect.height < 20) return;
+
+  const size = Math.min(rect.width, rect.height);
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const targetPx = Math.round(size * dpr);
+
+  if (gomokuCanvas.width !== targetPx || gomokuCanvas.height !== targetPx) {
+    gomokuCanvas.width = targetPx;
+    gomokuCanvas.height = targetPx;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// 复用高辨识度科技棋子绘制函数
+function drawTechPiece(ctxRef, x, y, radius, side, skin) {
+  ctxRef.save();
+  ctxRef.shadowColor = 'rgba(15, 23, 42, 0.32)';
+  ctxRef.shadowBlur = radius * 0.45;
+  ctxRef.shadowOffsetY = radius * 0.18;
+
+  if (skin === 'quantum') {
+    const g = ctxRef.createRadialGradient(x - radius * 0.3, y - radius * 0.3, radius * 0.1, x, y, radius);
+    if (side === 'black') {
+      g.addColorStop(0, '#3b4252');
+      g.addColorStop(1, '#0f1218');
+    } else {
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(1, '#cbd5e1');
+    }
+    ctxRef.beginPath();
+    ctxRef.arc(x, y, radius, 0, Math.PI * 2);
+    ctxRef.fillStyle = g;
+    ctxRef.fill();
+
+    ctxRef.shadowBlur = 6;
+    ctxRef.shadowColor = side === 'black' ? '#00e5ff' : '#ff5e00';
+    ctxRef.strokeStyle = side === 'black' ? '#00e5ff' : '#ff5e00';
+    ctxRef.lineWidth = Math.max(1.8, radius * 0.16);
+    ctxRef.beginPath();
+    ctxRef.arc(x, y, radius * 0.52, 0, Math.PI * 2);
+    ctxRef.stroke();
+  } else if (skin === 'mecha') {
+    const g = ctxRef.createRadialGradient(x - radius * 0.25, y - radius * 0.25, radius * 0.1, x, y, radius);
+    if (side === 'black') {
+      g.addColorStop(0, '#3b82f6');
+      g.addColorStop(1, '#0b369c');
+    } else {
+      g.addColorStop(0, '#ff9c38');
+      g.addColorStop(1, '#d94800');
+    }
+    ctxRef.beginPath();
+    ctxRef.arc(x, y, radius, 0, Math.PI * 2);
+    ctxRef.fillStyle = g;
+    ctxRef.fill();
+
+    ctxRef.strokeStyle = side === 'black' ? '#38f9ff' : '#fff3b0';
+    ctxRef.lineWidth = Math.max(1.8, radius * 0.18);
+    ctxRef.beginPath();
+    ctxRef.arc(x, y, radius * 0.62, 0, Math.PI * 2);
+    ctxRef.stroke();
+
+    ctxRef.fillStyle = side === 'black' ? '#e0faff' : '#ffffff';
+    ctxRef.beginPath();
+    ctxRef.arc(x, y, radius * 0.2, 0, Math.PI * 2);
+    ctxRef.fill();
+  } else {
+    // 03 全息晶体（八边形切面）
+    const sides = 8;
+    ctxRef.beginPath();
+    for (let i = 0; i < sides; i++) {
+      const ang = (Math.PI * 2 * i) / sides - Math.PI / 8;
+      const px = x + radius * Math.cos(ang);
+      const py = y + radius * Math.sin(ang);
+      if (i === 0) ctxRef.moveTo(px, py);
+      else ctxRef.lineTo(px, py);
+    }
+    ctxRef.closePath();
+    const g = ctxRef.createLinearGradient(x - radius, y - radius, x + radius, y + radius);
+    if (side === 'black') {
+      g.addColorStop(0, '#5b21b6');
+      g.addColorStop(0.5, '#1e1b4b');
+      g.addColorStop(1, '#9333ea');
+    } else {
+      g.addColorStop(0, '#ecfdf5');
+      g.addColorStop(0.5, '#34d399');
+      g.addColorStop(1, '#a7f3d0');
+    }
+    ctxRef.fillStyle = g;
+    ctxRef.fill();
+    ctxRef.strokeStyle = side === 'black' ? '#d8b4fe' : '#059669';
+    ctxRef.lineWidth = 1.6;
+    ctxRef.stroke();
+
+    ctxRef.fillStyle = side === 'black' ? 'rgba(216,180,254,0.35)' : 'rgba(255,255,255,0.65)';
+    ctxRef.beginPath();
+    ctxRef.arc(x - radius * 0.18, y - radius * 0.18, radius * 0.34, 0, Math.PI * 2);
+    ctxRef.fill();
+  }
+
+  ctxRef.restore();
 }
 
 function drawBoard() {
-  const width = gomokuCanvas.width / (window.devicePixelRatio || 1);
-  const height = gomokuCanvas.height / (window.devicePixelRatio || 1);
-  const padding = width * 0.055;
-  const boardSize = 15;
-  const cellSize = (width - padding * 2) / (boardSize - 1);
+  const rect = gomokuCanvas.getBoundingClientRect();
+  const size = Math.min(rect.width, rect.height);
+  if (size < 20) return;
 
-  ctx.clearRect(0, 0, width, height);
+  const { pad, step } = getBoardMetrics(size);
 
-  // 1. 绘制棋盘网格线
-  ctx.strokeStyle = '#6F4E37';
-  ctx.lineWidth = 1.2;
+  // 1. 浅银钛金属棋盘底色
+  const bg = ctx.createLinearGradient(0, 0, size, size);
+  bg.addColorStop(0, '#f8fafc');
+  bg.addColorStop(1, '#e8eef5');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < boardSize; i++) {
-    // 横线
+  // 2. 1~15 工业坐标刻度
+  const fontSize = Math.max(8, Math.round(step * 0.34));
+  ctx.save();
+  ctx.fillStyle = '#64748b';
+  ctx.font = `700 ${fontSize}px "SF Mono", Menlo, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < 15; i++) {
+    const pos = pad + i * step;
+    ctx.fillText(String(i + 1), pos, pad * 0.44);
+    ctx.fillText(String(i + 1), pad * 0.44, pos);
+  }
+  ctx.restore();
+
+  // 3. 网格线（外框微加粗）
+  ctx.strokeStyle = 'rgba(30, 41, 59, 0.42)';
+  for (let i = 0; i < 15; i++) {
+    const p = pad + i * step;
+    ctx.lineWidth = (i === 0 || i === 14) ? 1.5 : 1;
     ctx.beginPath();
-    ctx.moveTo(padding, padding + i * cellSize);
-    ctx.lineTo(width - padding, padding + i * cellSize);
+    ctx.moveTo(pad, p);
+    ctx.lineTo(size - pad, p);
     ctx.stroke();
 
-    // 竖线
     ctx.beginPath();
-    ctx.moveTo(padding + i * cellSize, padding);
-    ctx.lineTo(padding + i * cellSize, height - padding);
+    ctx.moveTo(p, pad);
+    ctx.lineTo(p, size - pad);
     ctx.stroke();
   }
 
-  // 2. 绘制星位 (天元与4角星位: (3,3), (3,11), (7,7), (11,3), (11,11))
-  const starPoints = [
-    [3, 3], [3, 11], [7, 7], [11, 3], [11, 11]
-  ];
-  ctx.fillStyle = '#6F4E37';
-  starPoints.forEach(([r, c]) => {
-    const x = padding + c * cellSize;
-    const y = padding + r * cellSize;
+  // 4. 发光青色星位点
+  const stars = [[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]];
+  stars.forEach(([r, c]) => {
+    const sx = pad + c * step;
+    const sy = pad + r * step;
+    ctx.save();
+    ctx.fillStyle = '#06b6d4';
+    ctx.shadowColor = '#22d3ee';
+    ctx.shadowBlur = 7;
     ctx.beginPath();
-    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.arc(sx, sy, Math.max(3, step * 0.14), 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   });
 
-  // 3. 绘制已下棋子
-  const radius = cellSize * 0.43;
+  // 5. 绘制已落棋子
+  const radius = step * 0.43;
   for (let r = 0; r < 15; r++) {
     for (let c = 0; c < 15; c++) {
       const stone = board[r][c];
       if (stone !== 0) {
-        const x = padding + c * cellSize;
-        const y = padding + r * cellSize;
-        drawStone(x, y, radius, stone);
+        const side = stone === 1 ? 'black' : 'white';
+        drawTechPiece(ctx, pad + c * step, pad + r * step, radius, side, currentSkin);
       }
     }
   }
 
-  // 4. 绘制最后一手的醒目标记
-  if (lastMove) {
-    const lx = padding + lastMove.col * cellSize;
-    const ly = padding + lastMove.row * cellSize;
+  // 6. 最新落子高亮指示点
+  if (lastMove && Number.isFinite(lastMove.row) && Number.isFinite(lastMove.col)) {
+    const lx = pad + lastMove.col * step;
+    const ly = pad + lastMove.row * step;
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(lx, ly, radius * 0.28, 0, Math.PI * 2);
-    ctx.fillStyle = (lastMove.color === 'black' ? '#FF6B8B' : '#E11D48');
+    ctx.arc(lx, ly, Math.max(2.5, radius * 0.22), 0, Math.PI * 2);
+    ctx.fillStyle = lastMove.color === 'black' ? '#c4ff0e' : '#ff2a85';
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#FFF';
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#ffffff';
     ctx.stroke();
+    ctx.restore();
   }
 
-  // 5. 绘制获胜五连珠高光金线
+  // 7. 获胜五连珠高光金线
   if (winningLine && winningLine.length >= 5) {
     ctx.save();
-    ctx.strokeStyle = '#F59E0B';
-    ctx.lineWidth = 5;
-    ctx.shadowColor = '#FBBF24';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 4.5;
+    ctx.shadowColor = '#fbbf24';
     ctx.shadowBlur = 12;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    const startX = padding + winningLine[0].col * cellSize;
-    const startY = padding + winningLine[0].row * cellSize;
-    ctx.moveTo(startX, startY);
+    ctx.moveTo(pad + winningLine[0].col * step, pad + winningLine[0].row * step);
     for (let i = 1; i < winningLine.length; i++) {
-      const px = padding + winningLine[i].col * cellSize;
-      const py = padding + winningLine[i].row * cellSize;
-      ctx.lineTo(px, py);
+      ctx.lineTo(pad + winningLine[i].col * step, pad + winningLine[i].row * step);
     }
     ctx.stroke();
     ctx.restore();
   }
 }
 
-// 绘制单颗棋子（支持3套皮肤）
-function drawStone(x, y, radius, stoneType) {
-  const isBlack = (stoneType === 1);
-
-  if (currentSkin === 'pets') {
-    // 萌宠爪印皮肤 (Black: 🐾 猫爪 / White: 🐶 狗爪)
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = isBlack ? '#374151' : '#FFFDF9';
-    ctx.shadowColor = 'rgba(0,0,0,0.25)';
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetY = 2;
-    ctx.fill();
-
-    // 绘制可爱Emoji
-    ctx.font = `${radius * 1.2}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(isBlack ? '🐾' : '🐶', x, y + 1);
-    ctx.restore();
-    return;
-  }
-
-  if (currentSkin === 'gems') {
-    // 璀璨珠宝皮肤 (Black: 🔮 黑曜石 / White: 💎 粉钻)
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = isBlack ? '#1E1B4B' : '#FFF0F3';
-    ctx.shadowColor = isBlack ? 'rgba(79, 70, 229, 0.4)' : 'rgba(244, 63, 94, 0.35)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 2;
-    ctx.fill();
-
-    ctx.font = `${radius * 1.25}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(isBlack ? '🔮' : '💎', x, y + 1);
-    ctx.restore();
-    return;
-  }
-
-  // 默认：经典玉石拟真质感
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, Math.PI * 2);
-
-  const grad = ctx.createRadialGradient(
-    x - radius * 0.3, y - radius * 0.3, radius * 0.1,
-    x, y, radius
-  );
-
-  if (isBlack) {
-    grad.addColorStop(0, '#5A626A');
-    grad.addColorStop(0.7, '#242A30');
-    grad.addColorStop(1, '#111417');
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
-  } else {
-    grad.addColorStop(0, '#FFFFFF');
-    grad.addColorStop(0.8, '#F0EDE6');
-    grad.addColorStop(1, '#D9D3C7');
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.25)';
-  }
-
-  ctx.shadowBlur = 5;
-  ctx.shadowOffsetX = 2;
-  ctx.shadowOffsetY = 3;
-
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.restore();
-}
-
-// 4. 点击棋盘落子交互
+// 4. 点击棋盘落子交互（共用 getBoardMetrics 保证全端精确对齐）
 function initBoardInteraction() {
   function handlePointerAction(e) {
     if (gameStatus !== 'playing') {
-      if (gameStatus === 'waiting') showToast('请双方先点击下方“准备”开启对局哦~');
+      if (gameStatus === 'waiting') showToast('请双方先点击“准备对局”开启棋局哦~');
       return;
     }
 
@@ -484,16 +582,15 @@ function initBoardInteraction() {
     }
 
     const rect = gomokuCanvas.getBoundingClientRect();
+    const size = Math.min(rect.width, rect.height);
+    if (size < 20) return;
+
     const clickX = e.clientX - rect.left;
     const clickY = e.clientY - rect.top;
+    const { pad, step } = getBoardMetrics(size);
 
-    const width = rect.width;
-    const padding = width * 0.055;
-    const boardSize = 15;
-    const cellSize = (width - padding * 2) / (boardSize - 1);
-
-    const col = Math.round((clickX - padding) / cellSize);
-    const row = Math.round((clickY - padding) / cellSize);
+    const col = Math.round((clickX - pad) / step);
+    const row = Math.round((clickY - pad) / step);
 
     if (row < 0 || row >= 15 || col < 0 || col >= 15) return;
     if (board[row][col] !== 0) {
@@ -501,7 +598,6 @@ function initBoardInteraction() {
       return;
     }
 
-    // 发送落子
     socket.emit('gomoku_move', { row, col });
   }
 
@@ -510,6 +606,7 @@ function initBoardInteraction() {
 
 // 5. 准备与对局操作按钮
 readyBtn.addEventListener('click', () => {
+  if (gameStatus === 'playing') return;
   socket.emit('gomoku_ready');
 });
 
@@ -532,16 +629,10 @@ if (drawBtn) {
 
 surrenderBtn.addEventListener('click', () => {
   if (gameStatus !== 'playing') return;
-  if (confirm('确定要认输吗？输了要接受神秘小惩罚哦~ 😜')) {
+  if (confirm('确定要认输吗？输了要接受惩罚转盘彩蛋哦~ 😜')) {
     socket.emit('gomoku_surrender');
   }
 });
-
-if (restartBtn) {
-  restartBtn.addEventListener('click', () => {
-    socket.emit('gomoku_restart');
-  });
-}
 
 // 6. Socket 事件接收与界面响应
 socket.on('gomoku_state', (data) => {
@@ -563,7 +654,6 @@ socket.on('gomoku_state', (data) => {
     isMyReady = !!me.isReady;
   }
 
-  // 更新双方玩家信息
   const blackP = data.players.find(p => p.color === 'black');
   const whiteP = data.players.find(p => p.color === 'white');
 
@@ -593,12 +683,12 @@ socket.on('gomoku_state', (data) => {
     whiteReadyTag.className = 'ready-tag not-ready';
   }
 
-  // 大比分展示
   vsScoreText.textContent = `${data.scores.black} : ${data.scores.white}`;
 
-  // 中间回合指示
   if (gameStatus === 'playing') {
-    readyBtn.style.display = 'none';
+    readyBtn.disabled = true;
+    readyBtn.classList.remove('is-ready');
+    readyBtn.innerHTML = '<span class="btn-main">🎮 对局中</span><span class="btn-sub">// LIVE</span>';
     undoBtn.disabled = false;
     if (drawBtn) drawBtn.disabled = false;
     surrenderBtn.disabled = false;
@@ -611,8 +701,11 @@ socket.on('gomoku_state', (data) => {
       turnText.textContent = (myColor === 'white' ? '⚪ 轮到你执白落子' : '⚪ 对方执白落子中');
     }
   } else {
-    readyBtn.style.display = 'flex';
-    readyBtn.innerHTML = isMyReady ? '<span>✓ 已准备 (等待开始)</span>' : '<span>❤️ 准备对局</span>';
+    readyBtn.disabled = false;
+    readyBtn.classList.toggle('is-ready', isMyReady);
+    readyBtn.innerHTML = isMyReady
+      ? '<span class="btn-main">✓ 已准备</span><span class="btn-sub">// WAITING</span>'
+      : '<span class="btn-main">⚡ 准备对局</span><span class="btn-sub">// READY</span>';
     undoBtn.disabled = true;
     if (drawBtn) drawBtn.disabled = true;
     surrenderBtn.disabled = true;
@@ -624,7 +717,6 @@ socket.on('gomoku_state', (data) => {
 });
 
 socket.on('gomoku_game_start', (data) => {
-  // 任意一方点击再来一局，双方自动关闭结算弹窗并复位转盘锁
   gameOverModal.style.display = 'none';
   if (drawPromptModal) drawPromptModal.style.display = 'none';
   if (undoPromptModal) undoPromptModal.style.display = 'none';
@@ -634,12 +726,12 @@ socket.on('gomoku_game_start', (data) => {
   showToast((data && data.msg) || '♟️ 对局开始！执黑先手，祝你好运~');
 });
 
-socket.on('gomoku_move_made', (data) => {
+socket.on('gomoku_move_made', () => {
   playStoneSound();
 });
 
 socket.on('gomoku_undo_prompt', ({ requester }) => {
-  undoPromptDesc.textContent = `宝贝【${requester}】手滑下错了，向你申请悔棋一步，是否同意？💕`;
+  undoPromptDesc.textContent = `【${requester}】手滑下错了，向你申请悔棋一步，是否同意？💕`;
   undoPromptModal.style.display = 'flex';
 });
 
@@ -662,7 +754,6 @@ socket.on('gomoku_undo_rejected', (data) => {
   showToast(data.msg || '悔棋请求被拒绝啦~');
 });
 
-// 求和提示弹窗交互
 socket.on('gomoku_draw_prompt', ({ requester }) => {
   if (!drawPromptModal) return;
   drawPromptDesc.textContent = `【${requester}】觉得这盘棋难分胜负，向你申请握手言和，是否同意？🤝`;
@@ -704,7 +795,7 @@ socket.on('gomoku_game_over', (data) => {
   } else {
     const isMeWinner = (data.winner === myColor);
     title = isMeWinner ? '🎉 恭喜你赢下本局！' : '😢 惜败！下次一定能赢回来！';
-    desc = data.surrenderedBy 
+    desc = data.surrenderedBy
       ? `【${data.surrenderedBy}】潇洒认输！赢家快来转动惩罚转盘吧~`
       : `五连珠！【${data.winnerName}】达成绝杀！`;
   }
@@ -723,7 +814,7 @@ nextRoundBtn.addEventListener('click', () => {
   socket.emit('gomoku_restart');
 });
 
-// 7. 惩罚大转盘绘制、旋转与自定义编辑逻辑
+// 7. 惩罚大转盘绘制、旋转与独立自定义编辑弹窗
 function drawWheelCanvas() {
   if (!wheelCanvas) return;
   const wctx = wheelCanvas.getContext('2d');
@@ -738,11 +829,10 @@ function drawWheelCanvas() {
   ];
 
   const dpr = window.devicePixelRatio || 1;
-  const size = 276;
+  const size = 268;
   wheelCanvas.width = size * dpr;
   wheelCanvas.height = size * dpr;
-  wctx.resetTransform();
-  wctx.scale(dpr, dpr);
+  wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const cx = size / 2;
   const cy = size / 2;
@@ -769,7 +859,7 @@ function drawWheelCanvas() {
     wctx.translate(cx, cy);
     wctx.rotate(angle + sliceAngle / 2);
     wctx.textAlign = 'right';
-    wctx.fillStyle = '#374151';
+    wctx.fillStyle = '#111317';
     wctx.font = `bold ${fontSize}px sans-serif`;
     const parts = punishments[i].trim().split(/\s+/);
     const labelText = parts.length > 1 ? parts.slice(1).join('') : punishments[i];
@@ -806,13 +896,17 @@ function setupWheelEditor() {
   function renderDraftList() {
     wheelItemsList.innerHTML = '';
     draftList.forEach((item, idx) => {
+      const numStr = String(idx + 1).padStart(2, '0');
       const row = document.createElement('div');
-      row.className = 'wheel-edit-row';
+      row.className = 'wheel-item';
       row.innerHTML = `
-        <span>${escapeHtml(item)}</span>
-        <button type="button" class="wheel-del-btn" title="删除">✕</button>
+        <div class="wheel-item-left">
+          <span class="wheel-idx">${numStr}</span>
+          <span class="wheel-item-text">${escapeHtml(item)}</span>
+        </div>
+        <button type="button" class="wheel-del" title="删除">×</button>
       `;
-      row.querySelector('.wheel-del-btn').addEventListener('click', () => {
+      row.querySelector('.wheel-del').addEventListener('click', () => {
         if (draftList.length <= 2) {
           showToast('转盘至少需要保留 2 项哦~');
           return;
@@ -858,12 +952,14 @@ function setupWheelEditor() {
     renderDraftList();
   });
 
-  cancelWheelEditBtn.addEventListener('click', () => {
+  const closeEditor = () => {
     wheelEditModal.style.display = 'none';
-  });
+  };
+  cancelWheelEditBtn.addEventListener('click', closeEditor);
+  if (dismissWheelEditBtn) dismissWheelEditBtn.addEventListener('click', closeEditor);
 
   wheelEditModal.addEventListener('click', (e) => {
-    if (e.target === wheelEditModal) wheelEditModal.style.display = 'none';
+    if (e.target === wheelEditModal) closeEditor();
   });
 
   saveWheelEditBtn.addEventListener('click', () => {
@@ -872,7 +968,7 @@ function setupWheelEditor() {
       return;
     }
     socket.emit('gomoku_update_punishments', { punishments: draftList });
-    wheelEditModal.style.display = 'none';
+    closeEditor();
   });
 }
 
@@ -925,7 +1021,6 @@ function escapeHtml(str) {
   }[s]));
 }
 
-// 提示吐司
 function showToast(msg) {
   const toast = document.createElement('div');
   toast.className = 'toast-notice';

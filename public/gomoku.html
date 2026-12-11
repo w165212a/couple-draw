@@ -3,204 +3,295 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>♟️ 双人对弈 💕 五子棋</title>
+  <title>五子棋 // GOMOKU_UNIT.02</title>
   <link rel="stylesheet" href="/css/gomoku.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>♟️</text></svg>">
 </head>
 <body>
-  <!-- 背景光影 -->
-  <div class="bg-canvas-layer"></div>
-  <div class="bg-overlay-layer"></div>
-
-  <div class="app-container">
-    <!-- 顶部导航栏 -->
-    <header class="header">
-      <div class="header-left">
-        <a href="/" class="nav-pill-btn" id="homeNavBtn" title="返回专属大厅">
-          <span>🏠 首页</span>
-        </a>
-        <div class="nav-pill-btn" id="roomBtn" title="点击复制房间链接">
-          <span>🗝️</span>
-          <span id="roomDisplay">sweet520</span>
-        </div>
+  <div class="viewport-wrap">
+    <main class="te-gomoku-shell">
+      <!-- 顶部工业参数条 -->
+      <div class="sys-strip">
+        <span>TE-OPERATOR // GRID_15x15 // GOMOKU_UNIT.02</span>
+        <span id="skinStatus">SKIN: 量子双核</span>
       </div>
 
-      <div class="header-right">
-        <button class="nav-pill-btn" id="editWheelBtn" title="自定义惩罚转盘内容">
-          <span>✏️ 转盘</span>
-        </button>
-        <button class="nav-pill-btn primary" id="skinToggleBtn" title="切换棋子皮肤">
-          <span>🎨 皮肤</span>
-        </button>
-        <button class="nav-pill-btn" id="soundToggleBtn" title="音效开关">
-          <span>🔊 音效</span>
-        </button>
+      <!-- 顶部导航铭牌（转盘与皮肤各自触发独立弹窗） -->
+      <header class="top-nav">
+        <div class="nav-group">
+          <a href="/" class="hw-tag holo screws" id="homeNavBtn" title="返回专属小世界大厅">
+            <span>🏠 首页</span>
+          </a>
+          <button type="button" class="hw-tag blue screws" id="roomBtn" title="点击复制专属邀请链接">
+            <span>🔗</span>
+            <span id="roomDisplay">sweet520</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <button type="button" class="hw-tag orange screws" id="editWheelBtn" title="自定义惩罚大转盘内容">
+            <span>🎯 转盘</span>
+          </button>
+          <button type="button" class="hw-tag magenta screws" id="skinToggleBtn" title="切换棋子专属皮肤">
+            <span>🎨 皮肤</span>
+          </button>
+          <button type="button" class="hw-tag silver screws" id="soundToggleBtn" title="音效开关">
+            <span>🔊 音效</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 主工作区：手机单列 / 平板&PC左右双栏座舱 -->
+      <div class="workspace">
+        <!-- 双方对战状态与计分板 -->
+        <section class="vs-panel screws">
+          <!-- 执黑方（先手） -->
+          <div class="player-side left">
+            <div class="piece-indicator p-quantum-b" id="indBlack"></div>
+            <div class="player-meta">
+              <div class="player-name-row">
+                <span id="blackPlayerAvatar">🐶</span>
+                <span class="player-name" id="blackPlayerName">等待加入...</span>
+              </div>
+              <div class="player-sub">
+                <span class="win-badge" id="blackPlayerScore">胜局: 0</span>
+                <span class="ready-tag not-ready" id="blackReadyTag">空缺</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 中间回合状态与总比分 -->
+          <div class="score-center">
+            <div class="turn-pill" id="turnIndicatorPill">
+              <span id="turnText">等待双方准备开局</span>
+            </div>
+            <div class="score-num" id="vsScoreText">0 : 0</div>
+          </div>
+
+          <!-- 执白方（后手） -->
+          <div class="player-side right">
+            <div class="piece-indicator p-quantum-w" id="indWhite"></div>
+            <div class="player-meta">
+              <div class="player-name-row">
+                <span id="whitePlayerAvatar">🐱</span>
+                <span class="player-name" id="whitePlayerName">等待加入...</span>
+              </div>
+              <div class="player-sub">
+                <span class="win-badge" id="whitePlayerScore">胜局: 0</span>
+                <span class="ready-tag not-ready" id="whiteReadyTag">空缺</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 15x15 炫彩边框棋盘 -->
+        <section class="board-stage">
+          <div class="board-frame">
+            <div class="board-bezel screws" id="boardContainer">
+              <canvas id="gomokuCanvas"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- 底部 4 撞色硬件操作按键（平板/电脑端自动呈 2x2 对称阵列） -->
+        <section class="action-dock screws">
+          <button type="button" class="hw-btn ready" id="readyBtn">
+            <span class="btn-main">⚡ 准备对局</span>
+            <span class="btn-sub">// READY</span>
+          </button>
+          <button type="button" class="hw-btn undo" id="undoBtn" disabled>
+            <span class="btn-main">↶ 悔棋</span>
+            <span class="btn-sub">// UNDO</span>
+          </button>
+          <button type="button" class="hw-btn draw" id="drawBtn" disabled>
+            <span class="btn-main">🤝 求和</span>
+            <span class="btn-sub">// DRAW</span>
+          </button>
+          <button type="button" class="hw-btn resign" id="surrenderBtn" disabled>
+            <span class="btn-main">🏳️ 认输</span>
+            <span class="btn-sub">// RESIGN</span>
+          </button>
+        </section>
       </div>
-    </header>
-
-    <!-- 双方对弈状态与计分板 -->
-    <section class="scoreboard-card">
-      <!-- 执黑方 (先手) -->
-      <div class="player-side left">
-        <div class="avatar-wrapper">
-          <div class="player-avatar" id="blackPlayerAvatar">🐶</div>
-          <div class="stone-indicator-badge badge-black">⚫</div>
-        </div>
-        <div class="player-meta">
-          <div class="player-name" id="blackPlayerName">等待加入...</div>
-          <div class="player-score-pill" id="blackPlayerScore">胜局: 0</div>
-          <span class="ready-tag not-ready" id="blackReadyTag">未准备</span>
-        </div>
-      </div>
-
-      <!-- 中间回合状态与总比分 -->
-      <div class="match-status-center">
-        <div class="turn-pill" id="turnIndicatorPill">
-          <span id="turnText">等待双方准备</span>
-        </div>
-        <div class="vs-score-text" id="vsScoreText">0 : 0</div>
-      </div>
-
-      <!-- 执白方 (后手) -->
-      <div class="player-side right">
-        <div class="avatar-wrapper">
-          <div class="player-avatar" id="whitePlayerAvatar">🐱</div>
-          <div class="stone-indicator-badge badge-white">⚪</div>
-        </div>
-        <div class="player-meta">
-          <div class="player-name" id="whitePlayerName">等待加入...</div>
-          <div class="player-score-pill" id="whitePlayerScore">胜局: 0</div>
-          <span class="ready-tag not-ready" id="whiteReadyTag">空缺</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- 棋盘区域 -->
-    <div class="board-container" id="boardContainer">
-      <canvas id="gomokuCanvas"></canvas>
-    </div>
-
-    <!-- 底部操作按钮 -->
-    <div class="action-bar">
-      <button class="action-btn action-btn-primary" id="readyBtn">
-        <span>❤️ 准备对局</span>
-      </button>
-      <button class="action-btn action-btn-secondary" id="undoBtn" disabled>
-        <span>↩️ 悔棋</span>
-      </button>
-      <button class="action-btn action-btn-secondary" id="drawBtn" disabled>
-        <span>🤝 求和</span>
-      </button>
-      <button class="action-btn action-btn-secondary" id="surrenderBtn" disabled>
-        <span>🏳️ 认输</span>
-      </button>
-    </div>
+    </main>
   </div>
 
-  <!-- 1. 皮肤选择弹窗 -->
-  <div class="modal-overlay" id="skinModal">
-    <div class="modal-dialog">
-      <div class="modal-title">🎨 挑选棋子专属皮肤</div>
-      <div class="modal-desc">为你们的对弈换上专属可爱风格：</div>
-      <div class="skin-grid">
-        <div class="skin-card active" data-skin="classic">
-          <div class="skin-preview-icons">⚫⚪</div>
-          <div class="skin-name">经典玉石</div>
+  <!-- ===================================================================
+       独立弹窗 1：挑选棋子专属皮肤（仅点击顶部“皮肤”按钮弹出）
+       =================================================================== -->
+  <div class="modal-backdrop" id="skinModal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="modal-frame">
+      <div class="modal-card screws">
+        <div class="modal-head">
+          <div>
+            <span class="modal-tag">SKIN SELECTOR // 03 SKINS</span>
+            <h2 class="modal-title">🎨 挑选棋子专属皮肤</h2>
+            <p class="modal-desc">为你们的对弈换上高辨识度科技风格：</p>
+          </div>
+          <button type="button" class="modal-close" id="dismissSkinModalBtn" aria-label="关闭">×</button>
         </div>
-        <div class="skin-card" data-skin="pets">
-          <div class="skin-preview-icons">🐾🐶</div>
-          <div class="skin-name">萌宠印记</div>
+
+        <div class="skin-grid">
+          <div class="skin-card active" data-skin="quantum">
+            <span class="skin-active-badge">ACTIVE // 选中</span>
+            <span class="skin-code">01</span>
+            <div class="skin-preview">
+              <span class="sp-disc p-quantum-b"></span>
+              <span class="sp-disc p-quantum-w"></span>
+            </div>
+            <div class="skin-name">量子双核</div>
+            <div class="skin-sub">黑蓝 vs 白橙</div>
+          </div>
+
+          <div class="skin-card" data-skin="mecha">
+            <span class="skin-active-badge">ACTIVE // 选中</span>
+            <span class="skin-code">02</span>
+            <div class="skin-preview">
+              <span class="sp-disc p-mecha-b"></span>
+              <span class="sp-disc p-mecha-w"></span>
+            </div>
+            <div class="skin-name">机甲脉冲</div>
+            <div class="skin-sub">钴蓝 vs 赤橙</div>
+          </div>
+
+          <div class="skin-card" data-skin="crystal">
+            <span class="skin-active-badge">ACTIVE // 选中</span>
+            <span class="skin-code">03</span>
+            <div class="skin-preview">
+              <span class="sp-disc p-crystal-b"></span>
+              <span class="sp-disc p-crystal-w"></span>
+            </div>
+            <div class="skin-name">全息晶体</div>
+            <div class="skin-sub">深紫 vs 翡翠</div>
+          </div>
         </div>
-        <div class="skin-card" data-skin="gems">
-          <div class="skin-preview-icons">🔮💎</div>
-          <div class="skin-name">璀璨珠宝</div>
-        </div>
-      </div>
-      <button class="modal-btn primary" id="closeSkinModalBtn" style="width:100%;">确定使用</button>
-    </div>
-  </div>
 
-  <!-- 2. 悔棋提示弹窗 -->
-  <div class="modal-overlay" id="undoPromptModal">
-    <div class="modal-dialog">
-      <div class="modal-title">🕊️ 悔棋申请</div>
-      <div class="modal-desc" id="undoPromptDesc">对方申请悔棋一步，是否同意？</div>
-      <div class="modal-btn-row">
-        <button class="modal-btn cancel" id="rejectUndoBtn">认真点，不给悔！😜</button>
-        <button class="modal-btn primary" id="acceptUndoBtn">原谅你，同意悔棋 💕</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 3. 胜利结算与趣味惩罚大转盘弹窗 -->
-  <div class="modal-overlay" id="gameOverModal">
-    <div class="modal-dialog">
-      <div class="modal-title" id="gameOverTitle">🎉 达成绝杀！</div>
-      <div class="modal-desc" id="gameOverDesc">五连珠！恭喜赢下本局！</div>
-
-      <!-- 惩罚大转盘 -->
-      <div class="wheel-wrapper">
-        <canvas id="wheelCanvas"></canvas>
-        <div class="wheel-pointer" id="wheelPointer" title="点击转动转盘">🎯</div>
-      </div>
-
-      <div class="punishment-result-banner" id="punishmentResultBanner">
-        点击转盘中央指针，抽取专属惩罚彩蛋 🎯
-      </div>
-
-      <div class="modal-btn-row">
-        <button class="modal-btn cancel" id="spinWheelBtn">转动转盘 🎲</button>
-        <button class="modal-btn primary" id="nextRoundBtn">再来一局 (交换先手) 🔄</button>
-      </div>
-      <button class="wheel-edit-in-modal" id="editWheelInModalBtn">✏️ 自定义转盘惩罚项</button>
-    </div>
-  </div>
-
-  <!-- 3.5 求和提示弹窗 -->
-  <div class="modal-overlay" id="drawPromptModal">
-    <div class="modal-dialog">
-      <div class="modal-title">🤝 和棋申请</div>
-      <div class="modal-desc" id="drawPromptDesc">对方提出本局和棋，是否同意？</div>
-      <div class="modal-btn-row">
-        <button class="modal-btn cancel" id="rejectDrawBtn">再战到底 💪</button>
-        <button class="modal-btn primary" id="acceptDrawBtn">同意和棋 🤝</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 3.6 自定义惩罚转盘编辑弹窗 -->
-  <div class="modal-overlay" id="wheelEditModal">
-    <div class="modal-dialog">
-      <div class="modal-title">✏️ 自定义惩罚大转盘</div>
-      <div class="modal-desc">自由增删你们专属的输赢小彩蛋（2~20项），保存后双人同步生效：</div>
-      <div class="wheel-edit-list" id="wheelItemsList"></div>
-      <div class="wheel-add-row">
-        <input type="text" id="newWheelItemInput" class="wheel-add-input" placeholder="输入新惩罚（如：清唱两句情歌）" maxlength="28">
-        <button type="button" class="wheel-add-btn" id="addWheelItemBtn">+ 添加</button>
-      </div>
-      <div class="modal-btn-row">
-        <button type="button" class="modal-btn cancel" id="resetWheelDefaultBtn">恢复默认</button>
-        <button type="button" class="modal-btn cancel" id="cancelWheelEditBtn">取消</button>
-        <button type="button" class="modal-btn primary" id="saveWheelEditBtn">保存同步</button>
+        <button type="button" class="btn-primary-full" id="closeSkinModalBtn">确定使用 // CONFIRM USE →</button>
       </div>
     </div>
   </div>
 
-  <!-- 4. 首次进入玩家昵称与头像弹窗 -->
-  <div class="modal-overlay" id="nameModal">
-    <div class="modal-dialog">
-      <div class="modal-title">✨ 挑选你的对弈形象</div>
-      <div class="modal-desc">输入昵称并选择一个软萌头像，开始对弈吧~</div>
-      <div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin-bottom:12px;" id="avatarGrid">
-        <button class="avatar-btn active" data-avatar="🐱" style="font-size:22px; padding:6px; border-radius:10px; border:1px solid #E5E7EB; background:#FFF; cursor:pointer;">🐱</button>
-        <button class="avatar-btn" data-avatar="🐶" style="font-size:22px; padding:6px; border-radius:10px; border:1px solid #E5E7EB; background:#FFF; cursor:pointer;">🐶</button>
-        <button class="avatar-btn" data-avatar="🐰" style="font-size:22px; padding:6px; border-radius:10px; border:1px solid #E5E7EB; background:#FFF; cursor:pointer;">🐰</button>
-        <button class="avatar-btn" data-avatar="🐻" style="font-size:22px; padding:6px; border-radius:10px; border:1px solid #E5E7EB; background:#FFF; cursor:pointer;">🐻</button>
-        <button class="avatar-btn" data-avatar="🐼" style="font-size:22px; padding:6px; border-radius:10px; border:1px solid #E5E7EB; background:#FFF; cursor:pointer;">🐼</button>
-        <button class="avatar-btn" data-avatar="🦊" style="font-size:22px; padding:6px; border-radius:10px; border:1px solid #E5E7EB; background:#FFF; cursor:pointer;">🦊</button>
+  <!-- ===================================================================
+       独立弹窗 2：自定义惩罚大转盘（仅点击“转盘”按钮或结算页编辑弹出）
+       =================================================================== -->
+  <div class="modal-backdrop" id="wheelEditModal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="modal-frame">
+      <div class="modal-card screws">
+        <div class="modal-head">
+          <div>
+            <span class="modal-tag">CUSTOM WHEEL // MOD-02</span>
+            <h2 class="modal-title">🎯 自定义惩罚大转盘</h2>
+            <p class="modal-desc">自由增删你们专属的输赢小彩蛋（2~20项），保存后双人同步生效：</p>
+          </div>
+          <button type="button" class="modal-close" id="dismissWheelEditBtn" aria-label="关闭">×</button>
+        </div>
+
+        <div class="wheel-list" id="wheelItemsList"></div>
+
+        <div class="wheel-add-row">
+          <input type="text" id="newWheelItemInput" class="wheel-input" placeholder="输入新惩罚（如：清唱两句情歌）" maxlength="28">
+          <button type="button" class="wheel-add-btn" id="addWheelItemBtn">+ 添加</button>
+        </div>
+
+        <div class="wheel-footer">
+          <button type="button" class="btn-ghost" id="resetWheelDefaultBtn">恢复默认</button>
+          <div class="wheel-footer-right">
+            <button type="button" class="btn-ghost" id="cancelWheelEditBtn">取消</button>
+            <button type="button" class="btn-save" id="saveWheelEditBtn">保存同步 // SAVE</button>
+          </div>
+        </div>
       </div>
-      <input type="text" class="modal-input" id="nameInput" placeholder="输入你的专属昵称" maxlength="12" style="width:100%; padding:10px 14px; border:1.5px solid #E5E7EB; border-radius:12px; margin-bottom:14px; outline:none;">
-      <button class="modal-btn primary" id="confirmNameBtn" style="width:100%;">进入棋局</button>
+    </div>
+  </div>
+
+  <!-- 3. 悔棋提示弹窗 -->
+  <div class="modal-backdrop" id="undoPromptModal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="modal-frame">
+      <div class="modal-card screws" style="text-align:center;">
+        <div>
+          <span class="modal-tag">UNDO REQUEST // MOD-02</span>
+          <h2 class="modal-title">🕊️ 悔棋申请</h2>
+        </div>
+        <p class="modal-desc" id="undoPromptDesc">对方申请悔棋一步，是否同意？</p>
+        <div class="modal-btn-row">
+          <button type="button" class="btn-ghost" id="rejectUndoBtn" style="flex:1;">不给悔 😜</button>
+          <button type="button" class="btn-save" id="acceptUndoBtn" style="flex:1;">同意悔棋 💕</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 和棋提示弹窗 -->
+  <div class="modal-backdrop" id="drawPromptModal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="modal-frame">
+      <div class="modal-card screws" style="text-align:center;">
+        <div>
+          <span class="modal-tag">DRAW REQUEST // MOD-02</span>
+          <h2 class="modal-title">🤝 和棋申请</h2>
+        </div>
+        <p class="modal-desc" id="drawPromptDesc">对方提出本局和棋，是否同意？</p>
+        <div class="modal-btn-row">
+          <button type="button" class="btn-ghost" id="rejectDrawBtn" style="flex:1;">再战到底 💪</button>
+          <button type="button" class="btn-primary-full" id="acceptDrawBtn" style="flex:1;">同意和棋 🤝</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 胜利结算与惩罚大转盘弹窗 -->
+  <div class="modal-backdrop" id="gameOverModal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="modal-frame">
+      <div class="modal-card screws" style="text-align:center;">
+        <div>
+          <span class="modal-tag">ROUND COMPLETE // PUNISHMENT</span>
+          <h2 class="modal-title" id="gameOverTitle">🎉 达成绝杀！</h2>
+        </div>
+        <p class="modal-desc" id="gameOverDesc">五连珠！恭喜赢下本局！</p>
+
+        <div class="wheel-wrapper">
+          <canvas id="wheelCanvas"></canvas>
+          <div class="wheel-pointer" id="wheelPointer" title="点击转动转盘">🎯</div>
+        </div>
+
+        <div class="punishment-result-banner" id="punishmentResultBanner">
+          点击转盘中央指针，抽取专属惩罚彩蛋 🎯
+        </div>
+
+        <div class="modal-btn-row">
+          <button type="button" class="btn-save" id="spinWheelBtn" style="flex:1;">转动转盘 🎲</button>
+          <button type="button" class="btn-primary-full" id="nextRoundBtn" style="flex:1.25;">再来一局 (交换先手) 🔄</button>
+        </div>
+        <button type="button" class="wheel-edit-in-modal" id="editWheelInModalBtn">✏️ 自定义转盘惩罚项</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. 首次进入玩家昵称与头像弹窗 -->
+  <div class="modal-backdrop" id="nameModal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="modal-frame">
+      <div class="modal-card screws" style="text-align:center;">
+        <div>
+          <span class="modal-tag">OPERATOR // LOGIN</span>
+          <h2 class="modal-title">✨ 挑选你的对弈形象</h2>
+        </div>
+        <p class="modal-desc">输入昵称并选择一个头像，开始对弈吧~</p>
+        <div class="avatar-grid" id="avatarGrid">
+          <button type="button" class="avatar-btn active" data-avatar="🦌">🦌</button>
+          <button type="button" class="avatar-btn" data-avatar="🐱">🐱</button>
+          <button type="button" class="avatar-btn" data-avatar="🐶">🐶</button>
+          <button type="button" class="avatar-btn" data-avatar="🐰">🐰</button>
+          <button type="button" class="avatar-btn" data-avatar="🐻">🐻</button>
+          <button type="button" class="avatar-btn" data-avatar="🐼">🐼</button>
+          <button type="button" class="avatar-btn" data-avatar="🦊">🦊</button>
+          <button type="button" class="avatar-btn" data-avatar="🐨">🐨</button>
+          <button type="button" class="avatar-btn" data-avatar="🐷">🐷</button>
+          <button type="button" class="avatar-btn" data-avatar="🐥">🐥</button>
+          <button type="button" class="avatar-btn" data-avatar="🦄">🦄</button>
+          <button type="button" class="avatar-btn" data-avatar="🐯">🐯</button>
+        </div>
+        <input type="text" class="wheel-input" id="nameInput" placeholder="输入你的专属昵称" maxlength="12" style="text-align:center;">
+        <button type="button" class="btn-primary-full" id="confirmNameBtn">进入棋局 // ENTER →</button>
+      </div>
     </div>
   </div>
 
