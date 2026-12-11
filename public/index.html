@@ -133,6 +133,30 @@
             </button>
           </div>
         </div>
+
+        <!-- 核心功能 5：私人放映厅 · 一起看电影 (已就绪·全端同步) -->
+        <div class="feature-card card-featured card-pet-wide">
+          <div class="card-top">
+            <div class="card-icon-box">🎬</div>
+            <div class="card-tag tag-ready">
+              <span>⚡</span>
+              <span>同步观影</span>
+            </div>
+          </div>
+          <div class="card-content">
+            <h3>私人放映厅 · 一起看电影</h3>
+            <p>手机 / iPad / 电脑全端自适应 · 支持 B站链接与视频直链 · 毫秒级同步进度与实时弹幕聊天</p>
+          </div>
+          <div class="card-action-row">
+            <button class="primary-enter-btn" id="openCinemaBtn">
+              <span>进入放映厅</span>
+              <span>➜</span>
+            </button>
+            <button class="custom-room-btn" id="cinemaGuideBtn">
+              怎么看剧？
+            </button>
+          </div>
+        </div>
       </div>
     </main>
 
@@ -223,6 +247,23 @@
       <div class="modal-btn-row">
         <button class="modal-btn modal-btn-cancel" id="cancelProfileBtn">取消</button>
         <button class="modal-btn modal-btn-primary" id="saveProfileBtn">保存资料</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. 私人放映厅使用指引弹窗 -->
+  <div class="modal-overlay" id="cinemaGuideModal">
+    <div class="modal-dialog">
+      <div class="modal-icon">🎬</div>
+      <div class="modal-title">怎么一起看电影？</div>
+      <div class="modal-desc" style="text-align:left; line-height:1.7;">
+        1️⃣ 点 <strong>进入放映厅</strong>，输入账号密码登录（第一次可先用小助手发的初始密码，或用同一房间密码直接进房）。<br>
+        2️⃣ 房主在右侧点 <strong>添加视频</strong>，直接粘贴 <strong>B站链接</strong> 或 MP4/m3u8 视频直链即可（不占服务器流量，1080P 超流畅）。<br>
+        3️⃣ <strong>双方同步</strong>：一个人暂停、快进或选集，另一边手机 / iPad / 电脑会毫秒级同步，还能边看边发弹幕聊天！
+      </div>
+      <div class="modal-btn-row">
+        <button class="modal-btn modal-btn-cancel" id="closeCinemaGuideBtn">关闭</button>
+        <button class="modal-btn modal-btn-primary" id="goCinemaFromGuideBtn">立即进入放映厅 ➜</button>
       </div>
     </div>
   </div>

@@ -187,6 +187,54 @@ function initRoomNavigation() {
     });
   }
 
+  // 私人放映厅（SyncTV 80 端口，适配域名或 IP 访问）
+  const openCinemaBtn = document.getElementById('openCinemaBtn');
+  const cinemaGuideBtn = document.getElementById('cinemaGuideBtn');
+  const cinemaGuideModal = document.getElementById('cinemaGuideModal');
+  const closeCinemaGuideBtn = document.getElementById('closeCinemaGuideBtn');
+  const goCinemaFromGuideBtn = document.getElementById('goCinemaFromGuideBtn');
+
+  const navigateToCinema = () => {
+    const host = window.location.hostname;
+    const isLocal = host === 'localhost' || host === '127.0.0.1';
+    const targetUrl = isLocal
+      ? 'http://43.142.177.96'
+      : `${window.location.protocol}//${host}`;
+    window.location.href = targetUrl;
+  };
+
+  if (openCinemaBtn) {
+    openCinemaBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      navigateToCinema();
+    });
+  }
+
+  if (cinemaGuideBtn && cinemaGuideModal) {
+    cinemaGuideBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cinemaGuideModal.style.display = 'flex';
+    });
+  }
+
+  if (closeCinemaGuideBtn && cinemaGuideModal) {
+    closeCinemaGuideBtn.addEventListener('click', () => {
+      cinemaGuideModal.style.display = 'none';
+    });
+  }
+
+  if (goCinemaFromGuideBtn) {
+    goCinemaFromGuideBtn.addEventListener('click', () => {
+      navigateToCinema();
+    });
+  }
+
+  if (cinemaGuideModal) {
+    cinemaGuideModal.addEventListener('click', (e) => {
+      if (e.target === cinemaGuideModal) cinemaGuideModal.style.display = 'none';
+    });
+  }
+
   if (roomModal) {
     cancelRoomBtn.addEventListener('click', () => {
       roomModal.style.display = 'none';
