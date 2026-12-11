@@ -91,13 +91,13 @@ const deleteGalleryPhotoBtn = document.getElementById('deleteGalleryPhotoBtn');
 let isDrawer = false;
 let isPaused = false;
 let isDrawing = false;
-let currentColor = '#2d3436';
+let currentColor = '#111317';
 let currentSize = 3;
 let isEraser = false;
 
 let roomName = 'sweet520';
 let playerName = '';
-let selectedAvatar = '🐱';
+let selectedAvatar = '🦌';
 let isMyReady = false;
 let isGameActive = false;
 
@@ -115,7 +115,7 @@ function initPlayerAndRoom() {
   roomNameDisplay.innerText = `房间: ${roomName}`;
 
   const savedName = localStorage.getItem('couple_player_name');
-  const savedAvatar = localStorage.getItem('couple_player_avatar') || '🐱';
+  const savedAvatar = localStorage.getItem('couple_player_avatar') || '🦌';
   const queryName = urlParams.get('name');
   const queryAvatar = urlParams.get('avatar');
 
@@ -146,14 +146,14 @@ socket.on('connect', () => {
 });
 
 socket.on('disconnect', () => {
-  statusIndicator.classList.remove('connected');
-  statusText.innerText = '网络重连中...';
+  if (statusIndicator) statusIndicator.classList.remove('connected');
+  if (statusText) statusText.innerText = 'SYNC: RECONNECTING...';
   showToast('⚠️ 网络波动，正在自动重连...');
 });
 
 socket.on('connect_error', () => {
-  statusIndicator.classList.remove('connected');
-  statusText.innerText = '网络重连中...';
+  if (statusIndicator) statusIndicator.classList.remove('connected');
+  if (statusText) statusText.innerText = 'SYNC: RECONNECTING...';
 });
 
 function closeRoundModals() {
@@ -319,23 +319,44 @@ if (confirmCustomTopicBtn) {
   });
 }
 
-// 5. 画板高分屏适配与绘图同步
+// 5. 画板高分屏适配与归一化绘图同步（支持三端任意缩放无变形）
+let resizeRafId = null;
+
 function setupCanvas() {
+  if (!canvasContainer || !canvas) return;
   const rect = canvasContainer.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
+  if (rect.width < 10 || rect.height < 10) return;
 
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const targetW = Math.round(rect.width * dpr);
+  const targetH = Math.round(rect.height * dpr);
 
-  ctx.scale(dpr, dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
   redrawHistory();
 }
 
-window.addEventListener('resize', setupCanvas);
-window.addEventListener('orientationchange', () => setTimeout(setupCanvas, 200));
+function scheduleCanvasSetup() {
+  if (resizeRafId) cancelAnimationFrame(resizeRafId);
+  resizeRafId = requestAnimationFrame(() => {
+    resizeRafId = null;
+    setupCanvas();
+  });
+}
+
+if (typeof ResizeObserver !== 'undefined' && canvasContainer) {
+  const canvasResizeObserver = new ResizeObserver(() => scheduleCanvasSetup());
+  canvasResizeObserver.observe(canvasContainer);
+}
+window.addEventListener('resize', scheduleCanvasSetup);
+window.addEventListener('orientationchange', () => setTimeout(scheduleCanvasSetup, 200));
 
 function redrawHistory() {
   const rect = canvasContainer.getBoundingClientRect();
@@ -575,6 +596,9 @@ addWordBtn.addEventListener('click', () => {
 closeWordModalBtn.addEventListener('click', () => {
   wordModal.style.display = 'none';
 });
+wordModal.addEventListener('click', (e) => {
+  if (e.target === wordModal) wordModal.style.display = 'none';
+});
 
 submitWordBtn.addEventListener('click', () => {
   const word = newWordInput.value.trim();
@@ -625,6 +649,9 @@ function saveCardToGallery(cardDataUrl, word, dateStr, drawer, guesser) {
 
 openGalleryBtn.addEventListener('click', renderGallery);
 closeGalleryBtn.addEventListener('click', () => galleryModal.style.display = 'none');
+galleryModal.addEventListener('click', (e) => {
+  if (e.target === galleryModal) galleryModal.style.display = 'none';
+});
 
 async function renderGallery() {
   galleryGrid.innerHTML = '<div class="gallery-empty">正在读取共享画册...</div>';
@@ -683,6 +710,9 @@ async function renderGallery() {
 closePreviewBtn.addEventListener('click', () => {
   imagePreviewModal.style.display = 'none';
 });
+imagePreviewModal.addEventListener('click', (e) => {
+  if (e.target === imagePreviewModal) imagePreviewModal.style.display = 'none';
+});
 
 if (deleteGalleryPhotoBtn) {
   deleteGalleryPhotoBtn.addEventListener('click', async () => {
@@ -738,7 +768,15 @@ function generatePolaroidMemoryCard(word, hint1, hint2, drawer, drawerAvatar, gu
   c.lineWidth = 2;
   c.strokeRect(margin, margin, photoSize, photoSize);
 
-  c.drawImage(canvas, margin, margin, photoSize, photoSize);
+  // 按画板真实宽高比等比居中绘制，防止异形屏保存变形
+  if (canvas.width > 0 && canvas.height > 0) {
+    const scale = Math.min(photoSize / canvas.width, photoSize / canvas.height);
+    const drawW = canvas.width * scale;
+    const drawH = canvas.height * scale;
+    const drawX = margin + (photoSize - drawW) / 2;
+    const drawY = margin + (photoSize - drawH) / 2;
+    c.drawImage(canvas, drawX, drawY, drawW, drawH);
+  }
 
   c.fillStyle = '#2D3436';
   c.font = 'bold 36px -apple-system, sans-serif';
@@ -818,12 +856,12 @@ socket.on('room_info', ({ players, playerCount, state, gameStarted }) => {
   if (isGameActive) {
     readyActionBtn.style.display = 'none';
   } else {
-    readyActionBtn.style.display = 'block';
+    readyActionBtn.style.display = 'inline-flex';
     if (isMyReady) {
-      readyActionBtn.innerText = '✅ 取消准备';
+      readyActionBtn.innerHTML = '<span class="led-live"></span><span>✅ 取消准备</span>';
       readyActionBtn.classList.add('is-ready');
     } else {
-      readyActionBtn.innerText = '❤️ 我准备好了';
+      readyActionBtn.innerHTML = '<span class="led-live"></span><span>我准备好了 // READY</span>';
       readyActionBtn.classList.remove('is-ready');
     }
   }
@@ -831,17 +869,18 @@ socket.on('room_info', ({ players, playerCount, state, gameStarted }) => {
   if (playerCount < 2) {
     closeRoundModals();
     isPaused = false;
-    statusIndicator.classList.remove('connected');
-    statusText.innerText = '等待宝贝连线...💕';
+    if (statusIndicator) statusIndicator.classList.remove('connected');
+    if (statusText) statusText.innerText = 'SYNC: WAITING (等待连线)';
     roleBadge.innerText = '等待中';
+    roleBadge.style.background = '#ff5e00';
     topicWord.innerText = '等待对方点击专属链接进房';
     timerText.innerText = '--';
     pauseBtn.style.display = 'none';
     hintContainer.style.display = 'none';
     readyActionBtn.disabled = true;
   } else {
-    statusIndicator.classList.add('connected');
-    statusText.innerText = '双人已连线';
+    if (statusIndicator) statusIndicator.classList.add('connected');
+    if (statusText) statusText.innerText = 'SYNC: ONLINE (双人已连线)';
     readyActionBtn.disabled = false;
 
     if (state === 'lobby' && !isGameActive) {
@@ -890,7 +929,7 @@ socket.on('rejoin_round', (data) => {
 
   if (isDrawer) {
     roleBadge.innerText = '我是画手';
-    roleBadge.style.background = '#FF6B81';
+    roleBadge.style.background = '#ff5e00';
     currentWord = data.word || '';
     topicWord.innerText = isPaused ? '⏸️ 游戏已暂停：双人自由涂鸦开启 💕' : `请画: 【 ${currentWord} 】`;
     toolsBar.classList.remove('disabled');
@@ -904,7 +943,7 @@ socket.on('rejoin_round', (data) => {
     `;
   } else {
     roleBadge.innerText = '我是猜题人';
-    roleBadge.style.background = '#1E90FF';
+    roleBadge.style.background = '#1565ff';
     const blanks = Array(currentWordLength).fill(' _ ').join('');
     topicWord.innerText = isPaused ? '⏸️ 游戏已暂停：双人自由涂鸦开启 💕' : `题目(${currentWordLength}字): ${blanks}`;
     toolsBar.classList.toggle('disabled', !isPaused);
@@ -988,7 +1027,7 @@ socket.on('round_start', (data) => {
 
   if (isDrawer) {
     roleBadge.innerText = '我是画手';
-    roleBadge.style.background = '#FF6B81';
+    roleBadge.style.background = '#ff5e00';
     currentWord = data.word;
     topicWord.innerText = `请画: 【 ${data.word} 】`;
     toolsBar.classList.remove('disabled');
@@ -1002,7 +1041,7 @@ socket.on('round_start', (data) => {
     `;
   } else {
     roleBadge.innerText = '我是猜题人';
-    roleBadge.style.background = '#1E90FF';
+    roleBadge.style.background = '#1565ff';
     const blanks = Array(data.wordLength).fill(' _ ').join('');
     topicWord.innerText = `题目(${data.wordLength}字): ${blanks}`;
     toolsBar.classList.add('disabled');
@@ -1041,10 +1080,17 @@ socket.on('progressive_hint', ({ level, hint, msg }) => {
 
 socket.on('timer_tick', ({ seconds }) => {
   timerText.innerText = seconds;
-  if (seconds <= 15) {
-    timerText.style.color = '#EE5253';
-  } else {
-    timerText.style.color = '#FF6B81';
+  const timerBox = document.getElementById('timerBox');
+  if (timerBox) {
+    if (seconds <= 15) {
+      timerBox.style.color = '#ff3b5c';
+      timerBox.style.borderColor = 'rgba(255, 59, 92, 0.5)';
+      timerBox.style.textShadow = '0 0 8px rgba(255, 59, 92, 0.7)';
+    } else {
+      timerBox.style.color = '#00f0ff';
+      timerBox.style.borderColor = 'rgba(0, 240, 255, 0.35)';
+      timerBox.style.textShadow = '0 0 8px rgba(0, 240, 255, 0.65)';
+    }
   }
 });
 
@@ -1100,10 +1146,12 @@ socket.on('chat_message', ({ sender, avatar, text, isGuesser }) => {
 });
 
 function addChatMessage(sender, text, isHighlight) {
+  const placeholder = chatStream.querySelector('.guess-placeholder');
+  if (placeholder) placeholder.remove();
   const item = document.createElement('div');
   item.className = 'chat-item';
-  const color = isHighlight ? 'color: #ff6b81; font-weight: bold;' : '';
-  item.innerHTML = `<span class="sender">${sender}:</span> <span class="message" style="${color}">${escapeHtml(text)}</span>`;
+  const color = isHighlight ? 'color: #c4ff0e; font-weight: bold;' : 'color: #e2e8f0;';
+  item.innerHTML = `<span class="sender">${escapeHtml(sender)}:</span> <span class="message" style="${color}">${escapeHtml(text)}</span>`;
   chatStream.appendChild(item);
   chatStream.scrollTop = chatStream.scrollHeight;
 }
@@ -1121,17 +1169,19 @@ function showToast(msg) {
   toast.innerText = msg;
   toast.style.cssText = `
     position: fixed;
-    top: 70px;
+    top: 22px;
     left: 50%;
     transform: translateX(-50%);
-    background: rgba(45, 52, 54, 0.9);
-    color: #FFF;
-    padding: 8px 16px;
-    border-radius: 20px;
-    font-size: 13px;
+    background: #111317;
+    color: #c4ff0e;
+    border: 1px solid rgba(196, 255, 14, 0.38);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 700;
     z-index: 999;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    animation: popIn 0.2s ease;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+    white-space: nowrap;
   `;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 2500);
