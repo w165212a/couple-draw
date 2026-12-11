@@ -1082,14 +1082,13 @@ socket.on('timer_tick', ({ seconds }) => {
   timerText.innerText = seconds;
   const timerBox = document.getElementById('timerBox');
   if (timerBox) {
+    timerBox.style.textShadow = 'none';
     if (seconds <= 15) {
-      timerBox.style.color = '#ff3b5c';
-      timerBox.style.borderColor = 'rgba(255, 59, 92, 0.5)';
-      timerBox.style.textShadow = '0 0 8px rgba(255, 59, 92, 0.7)';
+      timerBox.style.color = '#dc2626';
+      timerBox.style.borderColor = 'rgba(220, 38, 38, 0.55)';
     } else {
-      timerBox.style.color = '#00f0ff';
-      timerBox.style.borderColor = 'rgba(0, 240, 255, 0.35)';
-      timerBox.style.textShadow = '0 0 8px rgba(0, 240, 255, 0.65)';
+      timerBox.style.color = '#1565ff';
+      timerBox.style.borderColor = 'rgba(21, 101, 255, 0.35)';
     }
   }
 });
@@ -1150,8 +1149,8 @@ function addChatMessage(sender, text, isHighlight) {
   if (placeholder) placeholder.remove();
   const item = document.createElement('div');
   item.className = 'chat-item';
-  const color = isHighlight ? 'color: #c4ff0e; font-weight: bold;' : 'color: #e2e8f0;';
-  item.innerHTML = `<span class="sender">${escapeHtml(sender)}:</span> <span class="message" style="${color}">${escapeHtml(text)}</span>`;
+  const msgClass = isHighlight ? 'message is-highlight' : 'message';
+  item.innerHTML = `<span class="sender">${escapeHtml(sender)}:</span> <span class="${msgClass}">${escapeHtml(text)}</span>`;
   chatStream.appendChild(item);
   chatStream.scrollTop = chatStream.scrollHeight;
 }
