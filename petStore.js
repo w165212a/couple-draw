@@ -6,8 +6,8 @@ const { createClient } = require('@supabase/supabase-js');
 const FOODS = {
   kibble: {
     id: 'kibble',
-    name: '日常狗粮',
-    desc: '管饱基础粮，免费无限量供应',
+    name: '能量狗粮',
+    desc: '航行基础补给，免费无限量供应',
     icon: '🥣',
     price: 0,
     free: true,
@@ -17,8 +17,8 @@ const FOODS = {
   },
   biscuit: {
     id: 'biscuit',
-    name: '奶香小饼干',
-    desc: '酥脆奶香，开心加倍',
+    name: '星尘饼干',
+    desc: '酥脆奶香星尘，开心加倍',
     icon: '🍪',
     price: 15,
     free: false,
@@ -28,8 +28,8 @@ const FOODS = {
   },
   salmon: {
     id: 'salmon',
-    name: '三文鱼冻干',
-    desc: '营养美毛，大口炫肉',
+    name: '量子冻干',
+    desc: '深空高能肉粒，美毛亮泽',
     icon: '🐟',
     price: 30,
     free: false,
@@ -39,8 +39,8 @@ const FOODS = {
   },
   cake: {
     id: 'cake',
-    name: '草莓小蛋糕',
-    desc: '甜蜜加满心情与亲密度',
+    name: '星云蛋糕',
+    desc: '幻彩甜蜜补给，拉满心情与亲密',
     icon: '🍰',
     price: 50,
     free: false,
@@ -53,48 +53,48 @@ const FOODS = {
 const ACCESSORIES = {
   orange_harness: {
     id: 'orange_harness',
-    name: '招牌橘色背带',
-    desc: '照片同款元气背带',
-    icon: '🧡',
+    name: '星际宇航背带',
+    desc: '标配橙白宇航服+冰蓝能量环',
+    icon: '🛰️',
     price: 0,
     slot: 'accessory'
   },
   strawberry_clip: {
     id: 'strawberry_clip',
-    name: '草莓发夹',
-    desc: '甜系头顶小草莓发夹',
+    name: '星莓发夹',
+    desc: '甜系舱内限定星莓装饰',
     icon: '🍓',
     price: 60,
     slot: 'accessory'
   },
   plaid_scarf: {
     id: 'plaid_scarf',
-    name: '暖绒格子围巾',
-    desc: '温柔针织保暖小围巾',
+    name: '星轨暖绒围巾',
+    desc: '温柔针织抗寒星际小围巾',
     icon: '🧣',
     price: 90,
     slot: 'accessory'
   },
   flower_wreath: {
     id: 'flower_wreath',
-    name: '春日小花环',
-    desc: '清新雏菊环绕头顶',
+    name: '星辉小花环',
+    desc: '星云植物生态舱雏菊花环',
     icon: '🌸',
     price: 120,
     slot: 'accessory'
   },
   cool_sunglasses: {
     id: 'cool_sunglasses',
-    name: '酷酷小墨镜',
-    desc: '外出散步最靓的仔',
-    icon: '🕶️',
+    name: '全息护目镜',
+    desc: '星际出舱护目，帅气加倍',
+    icon: '🥽',
     price: 150,
     slot: 'accessory'
   },
   gold_crown: {
     id: 'gold_crown',
-    name: '小金皇冠',
-    desc: '默契满级小甜心王冠',
+    name: '银河小皇冠',
+    desc: '星际舰长专属荣耀徽章',
     icon: '👑',
     price: 260,
     slot: 'accessory'
@@ -104,25 +104,25 @@ const ACCESSORIES = {
 const BEDS = {
   cream_round: {
     id: 'cream_round',
-    name: '奶油亚麻软垫',
-    desc: '松软舒适窗边原木垫',
-    icon: '🛏️',
+    name: '反重力星环窝',
+    desc: '标配悬浮冰蓝磁力舒眠舱',
+    icon: '🛸',
     price: 0,
     slot: 'bed'
   },
   sakura_cushion: {
     id: 'sakura_cushion',
-    name: '樱花花瓣窝',
-    desc: '粉嫩花瓣包裹睡眠区',
+    name: '星云樱花舱垫',
+    desc: '粉紫全息粒子柔光休眠垫',
     icon: '🌺',
     price: 100,
     slot: 'bed'
   },
   star_rug: {
     id: 'star_rug',
-    name: '星光云朵毯',
-    desc: '软绵云朵与点点星光',
-    icon: '☁️',
+    name: '极光星毯窝',
+    desc: '深空漫游极光脉冲星环窝',
+    icon: '✨',
     price: 160,
     slot: 'bed'
   }

@@ -37,6 +37,7 @@ const particlesLayer = document.getElementById('particlesLayer');
 const bichonClickable = document.getElementById('bichonClickable');
 const bichonCharacter = document.getElementById('bichonCharacter');
 const petMainSprite = document.getElementById('petMainSprite');
+const holoZzz = document.getElementById('holoZzz');
 const petPropsLayer = document.getElementById('petPropsLayer');
 const propFoodDrop = document.getElementById('propFoodDrop');
 const dirtSpots = document.getElementById('dirtSpots');
@@ -171,13 +172,18 @@ function playCuteSound(type) {
 // ==================== 晚安星环灯与星际昼夜氛围 ====================
 let isNightLampOn = false;
 
+function syncCabinNightOverlay() {
+  const sleeping = Boolean(currentPet && currentPet.is_sleeping);
+  if (petStageCard) {
+    petStageCard.classList.toggle('night-mode', isNightLampOn || sleeping);
+  }
+}
+
 function applyNightLamp(on) {
   isNightLampOn = Boolean(on);
   document.body.classList.remove('theme-day', 'theme-sunset', 'theme-night');
   document.body.classList.add(isNightLampOn ? 'theme-night' : 'theme-day');
-  if (petStageCard) {
-    petStageCard.classList.toggle('night-mode', isNightLampOn);
-  }
+  syncCabinNightOverlay();
   if (daytimePill) {
     daytimePill.classList.toggle('is-on', isNightLampOn);
   }
@@ -450,18 +456,20 @@ socket.on('pet_event', (evt) => {
     }
     lastZoneTouched = 'head';
     playTemporaryAction('pat', 'anim-pat', 2400);
-    spawnParticles(['❤️', '💖', '✨', '🐾'], 6);
+    spawnHoloHearts(6);
   } else if (evt.animation === 'bath') {
     playCuteSound('bath');
-    playTemporaryAction('bath', 'anim-bath', 3200, { mode: 'mode-bath' });
-    spawnParticles(['✨', '💧', '⭐', '🧼'], 8);
+    playTemporaryAction('bath', 'anim-bath', 3600, { stageState: 'state-bath' });
+    spawnParticles(['✨', '💧', '⭐'], 6);
   } else if (evt.animation === 'play') {
     playCuteSound('eat');
-    playTemporaryAction('play', 'anim-play-chase', 3000, { mode: 'mode-play' });
-    spawnParticles(['🟢', '⚡', '⭐', '🐾'], 8);
-  } else if (evt.animation === 'sleep') {
+    playTemporaryAction('play', 'anim-play-chase', 3400, { stageState: 'state-play' });
+    spawnParticles(['✨', '⚡', '⭐'], 6);
+  } else if (evt.animation === 'sleep' || evt.animation === 'wake') {
     updateBasePose();
-    spawnParticles(['💤', '🌙', '✨'], 5);
+    if (evt.animation === 'sleep') {
+      spawnParticles(['🌙', '✨'], 4);
+    }
   } else if (evt.animation === 'reward') {
     playCuteSound('reward');
     spawnParticles(['🦴', '✨', '🎉'], 7);
@@ -521,41 +529,21 @@ function renderPetStats(pet) {
 }
 
 function renderBichonVisuals(pet) {
-  // 1. 情绪、清洁灰尘与基础姿态更新
   const isSleeping = Boolean(pet.is_sleeping);
   const isLowMood = !isSleeping && (pet.hunger < 30 || pet.happiness < 30 || pet.cleanliness < 30);
 
-  bichonCharacter.classList.toggle('is-sleeping', isSleeping);
-  bichonCharacter.classList.toggle('is-sad', isLowMood);
-  dirtSpots.style.display = pet.cleanliness < 45 ? '' : 'none';
-
-  if (isSleeping) {
-    centerActor();
+  if (bichonCharacter) {
+    bichonCharacter.classList.toggle('is-sleeping', isSleeping);
+    bichonCharacter.classList.toggle('is-sad', isLowMood);
   }
+  if (dirtSpots) {
+    dirtSpots.style.display = pet.cleanliness < 45 ? '' : 'none';
+  }
+
+  syncCabinNightOverlay();
   if (!isPlayingAction) {
     updateBasePose();
   }
-
-  // 2. 小窝软垫图层切换
-  const equippedBed = (pet.equipped_items && pet.equipped_items.bed) || 'cream_round';
-  ['cream_round', 'sakura_cushion', 'star_rug'].forEach(bedId => {
-    const el = document.getElementById(`bed_${bedId}`);
-    if (el) el.style.display = (bedId === equippedBed) ? '' : 'none';
-  });
-
-  // 3. 身上饰品图层切换
-  const equippedAcc = (pet.equipped_items && pet.equipped_items.accessory) || 'orange_harness';
-  [
-    'orange_harness',
-    'strawberry_clip',
-    'plaid_scarf',
-    'flower_wreath',
-    'cool_sunglasses',
-    'gold_crown'
-  ].forEach(accId => {
-    const el = document.getElementById(`acc_${accId}`);
-    if (el) el.style.display = (accId === equippedAcc) ? '' : 'none';
-  });
 }
 
 function renderFeedOptions() {
@@ -683,29 +671,25 @@ function renderOnlinePresence(onlineUsers) {
   if (others.length > 0) {
     presenceDot.classList.add('duo');
     const partner = others[0];
-    presenceText.textContent = `${partner.avatar || '💕'} ${partner.name} 正在一起陪伴它`;
+    presenceText.textContent = `🛰️ UNIT-03 · ${partner.avatar || '💕'} ${partner.name}`;
   } else {
     presenceDot.classList.remove('duo');
-    if (currentPet && currentPet.name === '小团子') {
-      presenceText.textContent = '点左上角小笔 ✎ 给它起名字吧';
-    } else {
-      presenceText.textContent = '正在单人陪伴中';
-    }
+    presenceText.textContent = '🛰️ OBSERVATION UNIT-03';
   }
 }
 
-// ==================== 多姿态切换、物理动效与自主生命循环 ====================
-const ANIM_CLASSES = ['anim-pat', 'anim-eat', 'anim-bath', 'anim-play-chase', 'anim-walk', 'anim-tilt'];
+// ==================== 宇航姿态切换、科幻动效与自主微动 ====================
+const ANIM_CLASSES = ['anim-pat', 'anim-eat', 'anim-tilt'];
 
 const POSE_SRCS = {
-  idle: '/images/pet/pet_idle.png',
-  pat: '/images/pet/pet_pat.png',
-  play: '/images/pet/pet_play.png',
-  eat: '/images/pet/pet_eat.png',
-  bath: '/images/pet/pet_bath.png',
-  sleep: '/images/pet/pet_sleep.png',
-  sad: '/images/pet/pet_sad.png',
-  walk: '/images/pet/pet_walk.png'
+  idle: '/images/space-pet/pet-idle.png',
+  pat: '/images/space-pet/pet-idle.png',
+  play: '/images/space-pet/pet-play.png',
+  eat: '/images/space-pet/pet-idle.png',
+  bath: '/images/space-pet/pet-bath.png',
+  sleep: '/images/space-pet/pet-sleep.png',
+  sad: '/images/space-pet/pet-idle.png',
+  walk: '/images/space-pet/pet-idle.png'
 };
 const preloadedSprites = [];
 
@@ -722,7 +706,9 @@ function preloadPetSprites() {
 
 function setPetPose(poseName) {
   const nextPose = POSE_SRCS[poseName] ? poseName : 'idle';
-  bichonCharacter.setAttribute('data-current-pose', nextPose);
+  if (bichonCharacter) {
+    bichonCharacter.setAttribute('data-current-pose', nextPose);
+  }
   if (petMainSprite) {
     const targetSrc = POSE_SRCS[nextPose];
     if (!petMainSprite.src.endsWith(targetSrc)) {
@@ -731,15 +717,20 @@ function setPetPose(poseName) {
   }
 }
 
-function centerActor() {
-  currentPetX = 0;
-  bichonCharacter.style.setProperty('--pet-x', '0px');
-  bichonCharacter.style.setProperty('--pet-flip', '1');
+function applyStageState(stateClass) {
+  if (!bichonClickable) return;
+  bichonClickable.classList.remove('state-bath', 'state-play', 'state-sleep');
+  if (stateClass) {
+    bichonClickable.classList.add(stateClass);
+  }
+  if (holoZzz) {
+    holoZzz.style.display = stateClass === 'state-sleep' ? 'block' : 'none';
+  }
 }
 
 function applyPropsMode(modeClass) {
   if (!petPropsLayer) return;
-  petPropsLayer.classList.remove('mode-play', 'mode-eat', 'mode-bath', 'mode-sleep');
+  petPropsLayer.classList.remove('mode-eat');
   if (modeClass) {
     void petPropsLayer.offsetWidth;
     petPropsLayer.classList.add(modeClass);
@@ -749,25 +740,21 @@ function applyPropsMode(modeClass) {
 function updateBasePose() {
   if (!currentPet) {
     setPetPose('idle');
+    applyStageState('');
     applyPropsMode('');
     return;
   }
   const isSleeping = Boolean(currentPet.is_sleeping);
-  const isLowMood = !isSleeping && (
-    currentPet.hunger < 30 ||
-    currentPet.happiness < 30 ||
-    currentPet.cleanliness < 30
-  );
   if (isSleeping) {
     setPetPose('sleep');
-    applyPropsMode('mode-sleep');
-  } else if (isLowMood) {
-    setPetPose('sad');
+    applyStageState('state-sleep');
     applyPropsMode('');
   } else {
     setPetPose('idle');
+    applyStageState('');
     applyPropsMode('');
   }
+  syncCabinNightOverlay();
 }
 
 function playTemporaryAction(poseName, animClass, durationMs, propOpt) {
@@ -775,13 +762,13 @@ function playTemporaryAction(poseName, animClass, durationMs, propOpt) {
   if (walkSettleTimer) clearTimeout(walkSettleTimer);
   isPlayingAction = true;
 
-  // 执行吃东西、洗澡、撒娇、追球时优雅回到中央舞台
-  centerActor();
-
-  bichonCharacter.classList.remove(...ANIM_CLASSES);
-  void bichonCharacter.offsetWidth;
-  if (animClass) bichonCharacter.classList.add(animClass);
+  if (bichonCharacter) {
+    bichonCharacter.classList.remove(...ANIM_CLASSES);
+    void bichonCharacter.offsetWidth;
+    if (animClass) bichonCharacter.classList.add(animClass);
+  }
   setPetPose(poseName);
+  applyStageState(propOpt && propOpt.stageState ? propOpt.stageState : '');
 
   if (propOpt && propOpt.foodIcon && propFoodDrop) {
     propFoodDrop.textContent = propOpt.foodIcon;
@@ -790,56 +777,47 @@ function playTemporaryAction(poseName, animClass, durationMs, propOpt) {
 
   activeActionTimer = setTimeout(() => {
     isPlayingAction = false;
-    bichonCharacter.classList.remove(...ANIM_CLASSES);
+    if (bichonCharacter) bichonCharacter.classList.remove(...ANIM_CLASSES);
     updateBasePose();
-  }, durationMs || 2600);
+  }, durationMs || 2800);
 }
 
 function startAutonomousBehavior() {
   setInterval(() => {
     if (!currentPet || currentPet.is_sleeping || isPlayingAction || document.hidden) return;
+    if (!bichonCharacter) return;
 
     const roll = Math.random();
-    if (roll < 0.48) {
-      // 在小窝软垫范围内自然左右踱步
-      const targetX = Math.round((Math.random() - 0.5) * 116); // -58px ~ +58px
-      if (Math.abs(targetX - currentPetX) < 24) return;
-      const facing = targetX < currentPetX ? -1 : 1;
-      currentPetX = targetX;
-
-      bichonCharacter.style.setProperty('--pet-flip', String(facing));
-      bichonCharacter.style.setProperty('--pet-x', `${targetX}px`);
-      bichonCharacter.classList.remove(...ANIM_CLASSES);
-      void bichonCharacter.offsetWidth;
-      bichonCharacter.classList.add('anim-walk');
-      setPetPose('walk');
-
-      if (walkSettleTimer) clearTimeout(walkSettleTimer);
-      walkSettleTimer = setTimeout(() => {
-        bichonCharacter.classList.remove('anim-walk');
-        if (!isPlayingAction) {
-          bichonCharacter.style.setProperty('--pet-flip', '1');
-          updateBasePose();
-        }
-      }, 1520);
-    } else if (roll < 0.78) {
-      // 好奇歪歪小脑袋看主人
+    if (roll < 0.55) {
       bichonCharacter.classList.remove(...ANIM_CLASSES);
       void bichonCharacter.offsetWidth;
       bichonCharacter.classList.add('anim-tilt');
       setTimeout(() => bichonCharacter.classList.remove('anim-tilt'), 1700);
     } else if (currentPet.happiness >= 60) {
-      // 心情好时偶尔朝你甜甜笑一下
-      setPetPose('pat');
       bichonCharacter.classList.remove(...ANIM_CLASSES);
       void bichonCharacter.offsetWidth;
       bichonCharacter.classList.add('anim-pat');
-      setTimeout(() => {
-        bichonCharacter.classList.remove('anim-pat');
-        if (!isPlayingAction) updateBasePose();
-      }, 1500);
+      setTimeout(() => bichonCharacter.classList.remove('anim-pat'), 1500);
     }
   }, 8500);
+}
+
+function spawnHoloHearts(count = 6) {
+  if (!particlesLayer) return;
+  for (let i = 0; i < count; i++) {
+    setTimeout(() => {
+      const h = document.createElement('span');
+      const isPink = i % 2 === 0;
+      h.className = `holo-heart ${isPink ? 'pink' : 'cyan'}`;
+      h.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><path d="M12 21s-7.2-4.6-9.4-8.8C1 8.9 2.7 5 6.4 5c2 0 3.7 1.1 4.6 2.7C11.9 6.1 13.6 5 15.6 5 19.3 5 21 8.9 19.4 12.2 17.2 16.4 12 21 12 21z"/></svg>';
+      const leftPct = 36 + Math.random() * 28;
+      const topPct = 28 + Math.random() * 18;
+      h.style.left = `${leftPct}%`;
+      h.style.top = `${topPct}%`;
+      particlesLayer.appendChild(h);
+      setTimeout(() => h.remove(), 1600);
+    }, i * 110);
+  }
 }
 
 function spawnParticles(emojis, count = 6) {

@@ -5,7 +5,7 @@
   --ink-dark: #111317;
   --ink-muted: #5b6370;
 
-  /* 撞色与炫彩体系（与首页、你画我猜、五子棋统一） */
+  /* 撞色与炫彩体系 */
   --c-blue: #1565ff;
   --c-blue-dark: #0a49c6;
   --c-orange: #ff5e00;
@@ -17,7 +17,7 @@
   --c-yellow: #ffd60a;
 
   --holo-bg: linear-gradient(125deg, #c2f5ff 0%, #e5d1ff 32%, #ffd6eb 60%, #fff0b8 82%, #c4ffd9 100%);
-  --holo-border: linear-gradient(120deg, #38bdf8, #a855f7, #ec4899, #facc15, #34d399, #38bdf8);
+  --holo-border: linear-gradient(120deg, #00e5ff, #6366f1, #ec4899, #ffd60a, #20df9e, #00e5ff);
   --silver-bg: linear-gradient(180deg, #f8fafc 0%, #d5dce5 100%);
 }
 
@@ -67,16 +67,16 @@ html, body {
   inset: 3px;
   pointer-events: none;
   background-image:
-    radial-gradient(circle, rgba(17, 19, 23, 0.44) 1.25px, transparent 1.65px),
-    radial-gradient(circle, rgba(17, 19, 23, 0.44) 1.25px, transparent 1.65px),
-    radial-gradient(circle, rgba(17, 19, 23, 0.44) 1.25px, transparent 1.65px),
-    radial-gradient(circle, rgba(17, 19, 23, 0.44) 1.25px, transparent 1.65px);
+    radial-gradient(circle, rgba(17, 19, 23, 0.45) 1.25px, transparent 1.65px),
+    radial-gradient(circle, rgba(17, 19, 23, 0.45) 1.25px, transparent 1.65px),
+    radial-gradient(circle, rgba(17, 19, 23, 0.45) 1.25px, transparent 1.65px),
+    radial-gradient(circle, rgba(17, 19, 23, 0.45) 1.25px, transparent 1.65px);
   background-position: top left, top right, bottom left, bottom right;
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }
 
-/* 顶部工业参数条 */
+/* 顶部等宽字体系统遥测栏 */
 .sys-strip {
   display: flex;
   justify-content: space-between;
@@ -89,7 +89,7 @@ html, body {
   border-bottom: 1px solid rgba(17, 19, 23, 0.14);
 }
 
-/* 顶部导航铭牌：手机 390px 保持单行紧凑对齐 */
+/* 顶部导航铭牌：5 枚独立带高光与立体投影的金属牌 */
 .top-nav {
   display: flex;
   align-items: center;
@@ -116,7 +116,9 @@ html, body {
   align-items: center;
   gap: 3px;
   text-decoration: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 3px 8px rgba(17, 19, 23, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 3px 8px rgba(17, 19, 23, 0.12);
   transition: transform 0.12s ease;
   white-space: nowrap;
   flex-shrink: 0;
@@ -138,7 +140,7 @@ html, body {
   .hw-tag.silver { padding: 5px 8px; }
 }
 
-/* 主工作区：手机端单列有序排列 */
+/* 主工作区：手机单列，平板/电脑左右双栏 */
 .workspace {
   display: grid;
   grid-template-columns: 1fr;
@@ -154,10 +156,10 @@ html, body {
 
 .telemetry-panel { grid-area: telemetry; }
 .cabin-frame { grid-area: cabin; }
-.action-grid { grid-area: actions; }
+.action-dock-wrap { grid-area: actions; }
 .bottom-console { grid-area: console; }
 
-/* ==================== 1. 体征遥测面板 ==================== */
+/* ==================== 体征遥测面板 ==================== */
 .telemetry-panel {
   background: linear-gradient(180deg, #f8fafc 0%, #e4eaf2 100%);
   border: 1.5px solid rgba(17, 19, 23, 0.22);
@@ -166,10 +168,9 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 5px 14px rgba(17, 19, 23, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 5px 14px rgba(17, 19, 23, 0.08);
 }
 
-/* 左右防滑装饰握把 */
 .telemetry-panel::before {
   content: "";
   position: absolute;
@@ -219,7 +220,7 @@ html, body {
   font-family: "SF Mono", Menlo, monospace;
   font-size: 10.5px;
   font-weight: 800;
-  color: #334155;
+  color: #111317;
   white-space: nowrap;
 }
 
@@ -231,7 +232,7 @@ html, body {
 
 .stat-box {
   background: #ffffff;
-  border: 1px solid rgba(17, 19, 23, 0.15);
+  border: 1px solid rgba(17, 19, 23, 0.16);
   border-radius: 10px;
   padding: 5px 6px;
   display: flex;
@@ -240,7 +241,7 @@ html, body {
 }
 
 .stat-box.is-low {
-  border-color: rgba(239, 68, 68, 0.55);
+  border-color: rgba(239, 68, 68, 0.6);
   background: #fef2f2;
 }
 
@@ -250,7 +251,7 @@ html, body {
   align-items: center;
   font-size: 10.5px;
   font-weight: 800;
-  color: var(--ink-dark);
+  color: #111317;
   white-space: nowrap;
 }
 
@@ -271,7 +272,7 @@ html, body {
   font-family: "SF Mono", Menlo, monospace;
   font-size: 10px;
   font-weight: 900;
-  color: #1e293b;
+  color: #111317;
 }
 
 .stat-bar {
@@ -292,39 +293,70 @@ html, body {
 .fill-clean  { background: linear-gradient(90deg, #38bdf8, #0284c7); }
 .fill-energy { background: linear-gradient(90deg, #34d399, #10b981); }
 
-/* ==================== 2. 飞船全景生态舱视窗（炫彩边框 + 拉丝金属螺丝刻度壳） ==================== */
+/* =====================================================================
+   1. 飞船全景生态舱：3px 镭射外框 + 12px 拉丝金属刻度尺内框 + 四角螺丝
+   ===================================================================== */
 .cabin-frame {
   padding: 3px;
-  border-radius: 20px;
-  background: var(--holo-border);
-  box-shadow: 0 12px 28px rgba(17, 19, 23, 0.15);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+  border-radius: 22px;
+  background: linear-gradient(125deg, #00e5ff 0%, #6366f1 24%, #ec4899 50%, #ffd60a 76%, #20df9e 100%);
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.16);
 }
 
-.cabin-bezel {
+.cabin-metal-bezel {
   position: relative;
-  flex: 1;
-  background: linear-gradient(170deg, #f8fafc 0%, #e1e7ef 55%, #d5dde7 100%);
-  border-radius: 17px;
-  padding: 7px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 0;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  border-radius: 19px;
+  padding: 12px 12px 16px;
+  background: linear-gradient(180deg, #f8fafc 0%, #dbe2ec 48%, #eef2f7 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.12);
 }
 
-/* 四角一字槽金属螺丝 */
+/* 顶部 & 底部精密工业刻度尺纹路 */
+.cabin-metal-bezel::before {
+  content: "";
+  position: absolute;
+  left: 36px;
+  right: 36px;
+  bottom: 5px;
+  height: 6px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(17, 24, 39, 0.48) 0px,
+    rgba(17, 24, 39, 0.48) 1px,
+    transparent 1px,
+    transparent 6px
+  );
+  pointer-events: none;
+}
+
+.cabin-metal-bezel::after {
+  content: "";
+  position: absolute;
+  left: 36px;
+  right: 36px;
+  top: 4px;
+  height: 5px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(17, 24, 39, 0.35) 0px,
+    rgba(17, 24, 39, 0.35) 1px,
+    transparent 1px,
+    transparent 6px
+  );
+  pointer-events: none;
+}
+
+/* 四角真实一字槽金属螺丝 */
 .bezel-screw {
   position: absolute;
   width: 9px;
   height: 9px;
   border-radius: 50%;
   background: radial-gradient(circle at 32% 32%, #ffffff, #94a3b8 75%, #475569 100%);
-  border: 0.8px solid rgba(17, 19, 23, 0.4);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  border: 0.8px solid rgba(17, 19, 23, 0.45);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
   pointer-events: none;
   z-index: 6;
 }
@@ -335,178 +367,43 @@ html, body {
   right: 1.5px;
   top: 50%;
   height: 1px;
-  background: rgba(17, 19, 23, 0.48);
+  background: rgba(17, 19, 23, 0.52);
   transform: translateY(-50%) rotate(-30deg);
 }
-.bezel-screw.tl { top: 6px; left: 6px; }
-.bezel-screw.tr { top: 6px; right: 6px; }
-.bezel-screw.bl { bottom: 6px; left: 6px; }
-.bezel-screw.br { bottom: 6px; right: 6px; }
+.bezel-screw.tl { top: 4px; left: 7px; }
+.bezel-screw.tr { top: 4px; right: 7px; }
+.bezel-screw.bl { bottom: 5px; left: 7px; }
+.bezel-screw.br { bottom: 5px; right: 7px; }
 
-/* 四边精密刻度尺 + 钴蓝金属装饰条 */
-.ruler-h {
-  height: 7px;
-  margin: 0 16px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.cobalt-tab-h {
-  width: 56px;
-  height: 4px;
-  border-radius: 99px;
-  background: linear-gradient(90deg, #0b52db, #2776ff, #0b52db);
-  flex-shrink: 0;
-}
-.ruler-ticks.h {
-  flex: 1;
-  height: 7px;
-  background-image:
-    repeating-linear-gradient(90deg, #475569 0 1px, transparent 1px 6px),
-    repeating-linear-gradient(90deg, #1e293b 0 1.2px, transparent 1.2px 30px);
-  background-size: 100% 3.5px, 100% 7px;
-  background-position: bottom left, bottom left;
-  background-repeat: no-repeat;
-  opacity: 0.7;
-}
-.ruler-h.bottom .ruler-ticks.h {
-  background-position: top left, top left;
-}
-
-.cabin-mid-row {
-  flex: 1;
-  display: flex;
-  align-items: stretch;
-  gap: 4px;
-  min-height: 0;
-}
-
-.ruler-v {
-  width: 7px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  padding: 12px 0;
-  flex-shrink: 0;
-}
-.cobalt-tab-v {
-  width: 4px;
-  height: 44px;
-  border-radius: 99px;
-  background: linear-gradient(180deg, #0b52db, #2776ff, #0b52db);
-  flex-shrink: 0;
-}
-.ruler-ticks.v {
-  flex: 1;
-  width: 7px;
-  background-image:
-    repeating-linear-gradient(0deg, #475569 0 1px, transparent 1px 6px),
-    repeating-linear-gradient(0deg, #1e293b 0 1.2px, transparent 1.2px 30px);
-  background-size: 3.5px 100%, 7px 100%;
-  background-position: right top, right top;
-  background-repeat: no-repeat;
-  opacity: 0.7;
-}
-.ruler-v.right .ruler-ticks.v {
-  background-position: left top, left top;
-}
-
-/* 飞船太空生态舱核心视窗 */
+/* 飞船实景视窗（严格 4:3 锁定加载 cabin-bg.jpg） */
 .cabin-viewport {
-  flex: 1;
   position: relative;
-  border-radius: 12px;
-  border: 1.5px solid rgba(17, 19, 23, 0.22);
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  min-height: 258px;
+  border-radius: 14px;
   overflow: hidden;
-  min-height: 292px;
-  background: #0f172a;
+  border: 2px solid #0f172a;
+  background: #0b1120 url('/images/space-pet/cabin-bg.jpg') center bottom / cover no-repeat;
+  box-shadow: inset 0 0 24px rgba(0, 229, 255, 0.25);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 10px;
+  justify-content: flex-start;
+  padding: 10px 11px;
+  transition: filter 0.4s ease;
 }
 
-.stage-room-bg {
+/* 晚安星环灯开启：压暗舱室 + 冷蓝星光蒙层 */
+.cabin-viewport.night-mode::after {
+  content: "";
   position: absolute;
   inset: 0;
-  z-index: 0;
-  background: url('/images/pet/starship_cabin_bg.jpg') center 58% / cover no-repeat;
-  transition: filter 0.65s ease, transform 0.65s ease;
-}
-
-/* 晚安星环灯 / 夜间氛围态 */
-body.theme-night .stage-room-bg,
-.cabin-viewport.night-mode .stage-room-bg {
-  filter: brightness(0.66) saturate(1.18) contrast(1.06);
-}
-
-.stage-ambient-lights {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
+  background: radial-gradient(circle at 50% 62%, rgba(56, 189, 248, 0.14) 0%, rgba(4, 10, 28, 0.62) 72%);
   pointer-events: none;
-  overflow: hidden;
+  z-index: 2;
 }
 
-body.theme-night .stage-ambient-lights,
-.cabin-viewport.night-mode .stage-ambient-lights {
-  background: radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.08) 0%, rgba(15, 23, 42, 0.44) 82%);
-}
-
-.night-lamp-glow {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
-  width: 280px;
-  height: 110px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.36) 0%, rgba(56, 189, 248, 0) 72%);
-  opacity: 0;
-  transition: opacity 0.6s ease;
-}
-
-body.theme-night .night-lamp-glow,
-.cabin-viewport.night-mode .night-lamp-glow {
-  opacity: 1;
-}
-
-.star-ring-moon {
-  position: absolute;
-  top: 42px;
-  right: 18px;
-  opacity: 0;
-  transform: translateY(-4px) scale(0.92);
-  filter: drop-shadow(0 0 12px rgba(94, 234, 212, 0.85));
-  transition: opacity 0.55s ease, transform 0.55s ease;
-}
-body.theme-night .star-ring-moon,
-.cabin-viewport.night-mode .star-ring-moon {
-  opacity: 0.92;
-  transform: translateY(0) scale(1);
-}
-
-.star-twinkle {
-  position: absolute;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #e0f2fe;
-  box-shadow: 0 0 6px #7dd3fc;
-  animation: twinklePulse 3.6s ease-in-out infinite;
-}
-.star-twinkle.s1 { left: 27%; top: 24%; animation-delay: 0s; }
-.star-twinkle.s2 { left: 66%; top: 21%; width: 5px; height: 5px; animation-delay: -1.2s; }
-.star-twinkle.s3 { left: 41%; top: 34%; width: 3px; height: 3px; animation-delay: -2.1s; }
-.star-twinkle.s4 { left: 73%; top: 38%; animation-delay: -0.6s; }
-
-@keyframes twinklePulse {
-  0%, 100% { opacity: 0.25; transform: scale(0.8); }
-  50%      { opacity: 0.95; transform: scale(1.3); }
-}
-
-/* 视窗顶部 HUD（陪伴状态 + 晚安星环灯） */
+/* 视窗顶部半透明毛玻璃 HUD */
 .cabin-hud {
   position: relative;
   display: flex;
@@ -517,7 +414,7 @@ body.theme-night .star-ring-moon,
 }
 
 .hud-chip {
-  background: rgba(248, 250, 252, 0.9);
+  background: rgba(248, 250, 252, 0.88);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(17, 19, 23, 0.2);
@@ -525,11 +422,11 @@ body.theme-night .star-ring-moon,
   padding: 4px 10px;
   font-size: 11px;
   font-weight: 800;
-  color: var(--ink-dark);
+  color: #111317;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
 }
 
 .presence-dot {
@@ -537,6 +434,7 @@ body.theme-night .star-ring-moon,
   height: 7px;
   border-radius: 50%;
   background: #94a3b8;
+  flex-shrink: 0;
 }
 .presence-dot.duo {
   background: #10b981;
@@ -545,42 +443,42 @@ body.theme-night .star-ring-moon,
 
 .night-toggle-chip {
   cursor: pointer;
-  transition: transform 0.12s ease, background 0.25s ease;
+  transition: transform 0.12s ease, background 0.25s ease, color 0.25s ease;
 }
 .night-toggle-chip:active { transform: scale(0.95); }
 
 .mini-toggle-dot {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: #e2e8f0;
   border: 1px solid rgba(17, 19, 23, 0.25);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
   transition: background 0.25s ease, box-shadow 0.25s ease;
 }
+
 .night-toggle-chip.is-on {
-  background: rgba(15, 23, 42, 0.88);
+  background: rgba(15, 23, 42, 0.9);
   color: #e0f2fe;
-  border-color: rgba(56, 189, 248, 0.55);
+  border-color: rgba(56, 189, 248, 0.58);
 }
 .night-toggle-chip.is-on .mini-toggle-dot {
   background: #38bdf8;
   box-shadow: 0 0 8px #38bdf8;
 }
 
-/* 宠物对话气泡（带下指小尖角，绝不挡宠物头顶） */
+/* 对话气泡 */
 .pet-speech {
   position: relative;
   align-self: center;
   margin-top: 6px;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.95);
   color: #111317;
   border: 1.5px solid rgba(17, 19, 23, 0.18);
   border-radius: 12px;
-  padding: 6px 13px;
-  font-size: 12px;
+  padding: 5px 12px;
+  font-size: 11.5px;
   font-weight: 800;
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
   z-index: 6;
   max-width: 92%;
   text-align: center;
@@ -589,11 +487,11 @@ body.theme-night .star-ring-moon,
 .pet-speech::after {
   content: "";
   position: absolute;
-  bottom: -6px;
+  bottom: -5px;
   left: 50%;
   transform: translateX(-50%) rotate(45deg);
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   background: #ffffff;
   border-right: 1.5px solid rgba(17, 19, 23, 0.18);
   border-bottom: 1.5px solid rgba(17, 19, 23, 0.18);
@@ -604,13 +502,13 @@ body.theme-night .star-ring-moon,
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* 粒子飘散层 */
+/* 粒子层与霓虹全息爱心 */
 .particles-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  z-index: 14;
+  z-index: 7;
 }
 
 .float-particle {
@@ -620,77 +518,34 @@ body.theme-night .star-ring-moon,
   animation: floatRise 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 
+.holo-heart {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  animation: floatRise 1.55s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.holo-heart.pink { filter: drop-shadow(0 0 8px #ff2a85); color: #ff2a85; }
+.holo-heart.cyan { filter: drop-shadow(0 0 8px #38f9ff); color: #38f9ff; }
+
 @keyframes floatRise {
   0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.6); }
-  20%  { opacity: 1; transform: translate(-50%, -10px) scale(1.1); }
-  100% { opacity: 0; transform: translate(-50%, -95px) scale(0.95); }
+  22%  { opacity: 1; transform: translate(-50%, -10px) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -88px) scale(0.95); }
 }
 
-/* ==================== 科幻互动特效层 ==================== */
+/* 能量补给掉落 */
 .pet-props-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 10;
+  z-index: 6;
   overflow: hidden;
 }
-
-/* 1. 反重力激光球 & 速度 HUD */
-.prop-laser-hud {
-  position: absolute;
-  left: 16%;
-  top: 40%;
-  font-family: "SF Mono", Menlo, monospace;
-  font-size: 10px;
-  font-weight: 800;
-  color: #a7f3d0;
-  background: rgba(6, 78, 59, 0.68);
-  border: 1px solid rgba(52, 211, 153, 0.65);
-  border-radius: 6px;
-  padding: 2px 6px;
-  opacity: 0;
-  transition: opacity 0.25s ease;
-}
-.pet-props-layer.mode-play .prop-laser-hud {
-  opacity: 1;
-}
-
-.prop-ball {
-  position: absolute;
-  left: 50%;
-  bottom: 62px;
-  opacity: 0;
-}
-
-.laser-orb {
-  display: block;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #f0fdf4, #4ade80 50%, #15803d 100%);
-  border: 1.5px solid #bbf7d0;
-  box-shadow: 0 0 16px #4ade80, 0 0 30px rgba(74, 222, 128, 0.7);
-}
-
-.pet-props-layer.mode-play .prop-ball {
-  animation: laserBallArc 2.8s cubic-bezier(0.35, 0.05, 0.65, 0.95) forwards;
-}
-
-@keyframes laserBallArc {
-  0%   { opacity: 0; transform: translate(92px, -74px) scale(0.75); }
-  18%  { opacity: 1; transform: translate(45px, -8px) scale(1); }
-  38%  { opacity: 1; transform: translate(-28px, -68px) scale(1.06); }
-  58%  { opacity: 1; transform: translate(-72px, -6px) scale(1); }
-  78%  { opacity: 1; transform: translate(22px, -50px) scale(1.04); }
-  92%  { opacity: 1; transform: translate(68px, -10px) scale(0.96); }
-  100% { opacity: 0; transform: translate(92px, -28px) scale(0.8); }
-}
-
-/* 2. 能量补给掉落 */
 .prop-food-drop {
   position: absolute;
   left: 50%;
-  bottom: 92px;
+  bottom: 42%;
   font-size: 28px;
   opacity: 0;
   transform: translateX(-50%);
@@ -699,219 +554,122 @@ body.theme-night .star-ring-moon,
   animation: foodDropAnim 1.3s ease-out forwards;
 }
 @keyframes foodDropAnim {
-  0%   { opacity: 0; transform: translate(-50%, -86px) scale(0.75); }
-  30%  { opacity: 1; transform: translate(-50%, -36px) scale(1.12); }
-  70%  { opacity: 1; transform: translate(-50%, 6px) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, 16px) scale(0.6); }
+  0%   { opacity: 0; transform: translate(-50%, -68px) scale(0.75); }
+  30%  { opacity: 1; transform: translate(-50%, -26px) scale(1.12); }
+  75%  { opacity: 1; transform: translate(-50%, 6px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, 14px) scale(0.6); }
 }
 
-/* 3. 纳米全息泡泡浴 */
-.prop-bath-bubbles {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.pet-props-layer.mode-bath .prop-bath-bubbles { opacity: 1; }
-
-.nano-scan-ring {
+/* =====================================================================
+   2. 宇航小比熊精准落位（稳稳坐进 cabin-bg.jpg 的反重力星环窝垫子上）
+   ===================================================================== */
+.pet-stage {
   position: absolute;
   left: 50%;
-  bottom: 58px;
-  width: 170px;
-  height: 44px;
-  border-radius: 50%;
-  border: 2px solid rgba(56, 189, 248, 0.88);
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.65), inset 0 0 10px rgba(167, 139, 250, 0.35);
+  bottom: 15.5%;
   transform: translateX(-50%);
-  opacity: 0;
-}
-.pet-props-layer.mode-bath .nano-scan-ring.r1 {
-  animation: nanoScanWave 1.8s ease-in-out infinite;
-}
-.pet-props-layer.mode-bath .nano-scan-ring.r2 {
-  animation: nanoScanWave 1.8s ease-in-out 0.9s infinite;
-}
-@keyframes nanoScanWave {
-  0%   { opacity: 0; transform: translate(-50%, 12px) scale(0.84); }
-  40%  { opacity: 0.95; transform: translate(-50%, -26px) scale(1.04); }
-  100% { opacity: 0; transform: translate(-50%, -74px) scale(0.92); }
-}
-
-.soap-bubble {
-  position: absolute;
-  bottom: 44px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1.6px solid rgba(255, 255, 255, 0.95);
-  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.88), rgba(103, 232, 249, 0.36) 58%, rgba(244, 114, 182, 0.32));
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.45), inset -2px -2px 6px rgba(255, 255, 255, 0.65);
-  opacity: 0;
-}
-.pet-props-layer.mode-bath .soap-bubble {
-  animation: soapBubbleRise 2.3s ease-out infinite;
-}
-.soap-bubble.b1 { left: 32%; width: 22px; height: 22px; animation-delay: 0s; }
-.soap-bubble.b2 { left: 46%; width: 15px; height: 15px; animation-delay: 0.35s; }
-.soap-bubble.b3 { left: 62%; width: 24px; height: 24px; animation-delay: 0.7s; }
-.soap-bubble.b4 { left: 40%; width: 17px; height: 17px; animation-delay: 1.05s; }
-.soap-bubble.b5 { left: 55%; width: 20px; height: 20px; animation-delay: 1.4s; }
-.soap-bubble.b6 { left: 67%; width: 14px; height: 14px; animation-delay: 1.75s; }
-
-@keyframes soapBubbleRise {
-  0%   { opacity: 0; transform: translate(0, 0) scale(0.5); }
-  22%  { opacity: 0.95; transform: translate(-6px, -28px) scale(1); }
-  65%  { opacity: 0.85; transform: translate(8px, -85px) scale(1.08); }
-  100% { opacity: 0; transform: translate(-4px, -138px) scale(1.18); }
-}
-
-/* 4. 星际休眠舱（全息护盾 + 霓虹 Zzz） */
-.prop-sleep-zzz {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.35s ease;
-}
-.pet-props-layer.mode-sleep .prop-sleep-zzz { opacity: 1; }
-
-.sleep-holo-dome {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
-  width: 218px;
-  height: 156px;
-  border-radius: 110px 110px 36px 36px;
-  border: 1.5px solid rgba(103, 232, 249, 0.55);
-  background: radial-gradient(ellipse at 50% 35%, rgba(103, 232, 249, 0.14) 0%, rgba(56, 189, 248, 0.04) 70%, transparent 100%);
-  box-shadow: inset 0 0 20px rgba(56, 189, 248, 0.22);
-}
-
-.zzz-char {
-  position: absolute;
-  left: 58%;
-  bottom: 118px;
-  font-family: "SF Mono", Menlo, monospace;
-  font-weight: 900;
-  color: #67e8f9;
-  text-shadow: 0 0 10px rgba(56, 189, 248, 0.9);
-  opacity: 0;
-}
-.pet-props-layer.mode-sleep .zzz-char {
-  animation: zzzFloat 2.8s ease-out infinite;
-}
-.zzz-char.z1 { font-size: 16px; animation-delay: 0s; }
-.zzz-char.z2 { font-size: 20px; animation-delay: 0.9s; margin-left: 12px; }
-.zzz-char.z3 { font-size: 24px; animation-delay: 1.8s; margin-left: 22px; }
-
-@keyframes zzzFloat {
-  0%   { opacity: 0; transform: translate(0, 0) scale(0.75); }
-  25%  { opacity: 0.98; }
-  100% { opacity: 0; transform: translate(18px, -58px) scale(1.15) rotate(8deg); }
-}
-
-/* ==================== 星际小比熊 & 反重力星环窝 ==================== */
-.bichon-stage-wrap {
-  position: relative;
-  width: 100%;
-  flex: 1;
-  min-height: 185px;
+  width: 44%;
+  max-width: 224px;
+  min-width: 145px;
+  aspect-ratio: 1 / 1;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 4px;
-  z-index: 4;
+  z-index: 3;
+  pointer-events: auto;
   cursor: pointer;
 }
 
-.pet-bed-layer {
-  width: 220px;
-  max-width: 72%;
-  margin-bottom: 0;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.bed-svg {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
 .pet-actor {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  width: clamp(134px, 38vw, 162px);
-  height: clamp(134px, 38vw, 162px);
-  --pet-x: 0px;
-  --pet-flip: 1;
-  transform: translate3d(calc(-50% + var(--pet-x)), 0, 0) scaleX(var(--pet-flip));
-  transition: transform 1.45s cubic-bezier(0.45, 0.05, 0.55, 0.95);
-  z-index: 2;
-  pointer-events: auto;
-}
-
-.pet-ground-shadow {
-  position: absolute;
-  bottom: 3px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 108px;
-  height: 18px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.32) 0%, rgba(15, 23, 42, 0) 74%);
-  transition: transform 0.35s ease, opacity 0.35s ease;
-  pointer-events: none;
-}
-
-.pet-actor-inner {
   position: relative;
   width: 100%;
   height: 100%;
-  transform-origin: center bottom;
-  will-change: transform;
-  animation: ghibliBreathe 3.2s ease-in-out infinite;
 }
 
 .pet-sprite {
-  position: absolute;
-  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
   object-position: center bottom;
+  user-select: none;
   display: block;
-  pointer-events: none;
-  -webkit-user-drag: none;
+  filter: drop-shadow(0 10px 14px rgba(2, 6, 23, 0.45));
+  animation: petBreathe 3.2s ease-in-out infinite;
+  transition: transform 0.25s ease, filter 0.25s ease;
 }
 
-.pet-actor[data-current-pose="sleep"] .pet-ground-shadow {
-  width: 124px;
-  opacity: 0.72;
+/* 玩耍状态：失重弹跳动效 */
+.pet-stage.state-play .pet-sprite {
+  animation: petZeroGPlay 1.4s ease-in-out infinite;
 }
 
-.pet-acc-layer {
+/* 洗澡状态：轻柔摇摆 + 青色柔光 */
+.pet-stage.state-bath .pet-sprite {
+  filter: drop-shadow(0 0 16px rgba(56, 189, 248, 0.58));
+  animation: petBathWiggle 2s ease-in-out infinite;
+}
+
+/* 哄睡/休眠状态：低伏呼吸 + 飘出全息 ZZZ */
+.pet-stage.state-sleep .pet-sprite {
+  transform: scale(0.92) translateY(8%);
+  filter: brightness(0.88) drop-shadow(0 0 14px rgba(56, 189, 248, 0.48));
+}
+
+/* 摸头/喂食/歪头轻微动效 */
+.pet-actor.anim-pat .pet-sprite {
+  animation: patSquish 0.72s cubic-bezier(0.34, 1.56, 0.64, 1) 2;
+}
+.pet-actor.anim-eat .pet-sprite {
+  animation: eatChomp 0.48s ease-in-out 5;
+}
+.pet-actor.anim-tilt .pet-sprite {
+  animation: headTilt 1.6s ease-in-out 1;
+}
+
+.holo-zzz {
   position: absolute;
-  inset: 0;
+  top: 4%;
+  right: 6%;
+  font-family: "SF Mono", Menlo, monospace;
+  font-weight: 900;
+  font-size: 18px;
+  color: #38f9ff;
+  text-shadow: 0 0 10px #00e5ff, 0 0 20px #38bdf8;
+  letter-spacing: 2px;
+  animation: floatZzz 2.2s ease-in-out infinite;
+  z-index: 5;
   pointer-events: none;
-  transition: opacity 0.22s ease;
 }
 
-.pet-acc-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+@keyframes petBreathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50%      { transform: translateY(-4px) scaleY(1.02); }
 }
-
-.pet-actor[data-current-pose="bath"] .pet-acc-layer,
-.pet-actor[data-current-pose="sleep"] .pet-acc-layer,
-.pet-actor[data-current-pose="eat"] .pet-acc-layer,
-.pet-actor[data-current-pose="walk"] .pet-acc-layer,
-.pet-actor[data-current-pose="play"] .pet-acc-layer {
-  opacity: 0;
+@keyframes petZeroGPlay {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50%      { transform: translateY(-14px) rotate(3deg); }
+}
+@keyframes petBathWiggle {
+  0%, 100% { transform: rotate(-2deg) scale(1); }
+  50%      { transform: rotate(2deg) scale(1.03); }
+}
+@keyframes floatZzz {
+  0%   { opacity: 0.25; transform: translate(0, 8px) scale(0.85); }
+  50%  { opacity: 1; transform: translate(6px, -6px) scale(1.08); }
+  100% { opacity: 0.25; transform: translate(12px, -18px) scale(0.9); }
+}
+@keyframes patSquish {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  30%      { transform: scale(1.05, 0.93) rotate(-3deg); }
+  65%      { transform: scale(0.97, 1.04) rotate(2.5deg); }
+}
+@keyframes eatChomp {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  45%      { transform: translateY(3px) scale(1.04, 0.95); }
+}
+@keyframes headTilt {
+  0%, 100%   { transform: rotate(0deg) scale(1); }
+  30%, 70%   { transform: rotate(-5deg) scale(1.02); }
 }
 
 .dirt-spots {
@@ -922,11 +680,10 @@ body.theme-night .star-ring-moon,
 .dirt-smudge {
   position: absolute;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(132, 114, 96, 0.58) 0%, rgba(132, 114, 96, 0) 72%);
+  background: radial-gradient(circle, rgba(132, 114, 96, 0.56) 0%, rgba(132, 114, 96, 0) 72%);
 }
 .dirt-smudge.s1 { width: 16px; height: 12px; left: 36%; bottom: 26%; }
 .dirt-smudge.s2 { width: 13px; height: 11px; left: 56%; bottom: 34%; }
-.dirt-smudge.s3 { width: 11px; height: 9px; left: 46%; bottom: 52%; }
 
 .touch-zone {
   position: absolute;
@@ -939,56 +696,7 @@ body.theme-night .star-ring-moon,
 .zone-belly { top: 52%; width: 52%; height: 28%; }
 .zone-paws  { bottom: 2%; width: 60%; height: 22%; }
 
-/* 物理生命动画 */
-@keyframes ghibliBreathe {
-  0%, 100% { transform: translate3d(0, 0, 0) scaleX(1) scaleY(1); }
-  50%      { transform: translate3d(0, 1.5px, 0) scaleX(1.015) scaleY(0.985); }
-}
-.pet-actor.is-sleeping .pet-actor-inner { animation: ghibliSleepBreathe 4.2s ease-in-out infinite; }
-@keyframes ghibliSleepBreathe {
-  0%, 100% { transform: translate3d(0, 4px, 0) scaleX(1) scaleY(0.99); }
-  50%      { transform: translate3d(0, 5px, 0) scaleX(1.028) scaleY(0.965); }
-}
-.pet-actor.is-sad .pet-actor-inner { animation: ghibliSadSway 3.4s ease-in-out infinite; }
-@keyframes ghibliSadSway {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(-1.5deg); }
-  50%      { transform: translate3d(0, 2px, 0) rotate(1.5deg); }
-}
-.pet-actor.anim-pat .pet-actor-inner { animation: ghibliPatSquish 0.72s cubic-bezier(0.34, 1.56, 0.64, 1) 2; }
-@keyframes ghibliPatSquish {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
-  30%      { transform: translate3d(0, 0, 0) scale(1.06, 0.92) rotate(-3deg); }
-  65%      { transform: translate3d(0, 0, 0) scale(0.97, 1.04) rotate(2.5deg); }
-}
-.pet-actor.anim-eat .pet-actor-inner { animation: ghibliEatChomp 0.48s ease-in-out 5; }
-@keyframes ghibliEatChomp {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
-  45%      { transform: translate3d(0, 3px, 0) scale(1.04, 0.95); }
-}
-.pet-actor.anim-bath .pet-actor-inner { animation: ghibliBathShake 0.6s ease-in-out 4; }
-@keyframes ghibliBathShake {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
-  25%      { transform: translate3d(0, 0, 0) rotate(-5deg) scale(1.02, 0.97); }
-  75%      { transform: translate3d(0, 0, 0) rotate(5deg) scale(1.02, 0.97); }
-}
-.pet-actor.anim-play-chase .pet-actor-inner { animation: ghibliPlayLeap 0.78s cubic-bezier(0.28, 1.35, 0.45, 1) 3; }
-@keyframes ghibliPlayLeap {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
-  35%      { transform: translate3d(0, -16px, 0) scale(0.96, 1.05) rotate(-3deg); }
-  70%      { transform: translate3d(0, 2px, 0) scale(1.05, 0.94) rotate(2deg); }
-}
-.pet-actor.anim-walk .pet-actor-inner { animation: ghibliWalkBob 0.36s ease-in-out infinite; }
-@keyframes ghibliWalkBob {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(-1.5deg); }
-  50%      { transform: translate3d(0, -5px, 0) rotate(2deg); }
-}
-.pet-actor.anim-tilt .pet-actor-inner { animation: ghibliHeadTilt 1.6s ease-in-out 1; }
-@keyframes ghibliHeadTilt {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
-  30%, 70% { transform: translate3d(0, 0, 0) rotate(-6deg) scale(1.02); }
-}
-
-/* ==================== 舱内喂食抽屉（高对比浅银卡片） ==================== */
+/* 舱内喂食抽屉（高对比浅银卡片 + 深黑字体） */
 .feed-drawer {
   position: absolute;
   left: 8px;
@@ -1053,9 +761,46 @@ body.theme-night .star-ring-moon,
 .feed-opt-icon { font-size: 20px; line-height: 1.1; }
 .feed-opt-name { font-size: 11px; font-weight: 900; color: #111317; }
 .feed-opt-qty { font-size: 10px; font-weight: 800; color: var(--c-orange-dark); }
-.feed-option-btn.empty .feed-opt-qty { color: #64748b; }
+.feed-option-btn.empty .feed-opt-qty { color: #5b6370; }
 
-/* ==================== 3. 5 颗高饱和撞色硬件互动按键 ==================== */
+/* =====================================================================
+   3. 底部 5 颗撞色工业硬件按键（3D 倒角 + 顶部 LED 指示灯 + 四角微螺丝）
+   ===================================================================== */
+.action-dock-wrap {
+  background: linear-gradient(180deg, #f3f6fa 0%, #d8e0ea 100%);
+  border: 1.5px solid rgba(17, 19, 23, 0.22);
+  border-radius: 16px;
+  padding: 9px 9px 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 6px 14px rgba(17, 19, 23, 0.1);
+}
+
+.dock-vent-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 0 4px;
+}
+.vent-slots {
+  width: 56px;
+  height: 6px;
+  background: repeating-linear-gradient(
+    -55deg,
+    #64748b 0px,
+    #64748b 2px,
+    transparent 2px,
+    transparent 5px
+  );
+  opacity: 0.65;
+}
+.dock-code {
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  color: #5b6370;
+  letter-spacing: 0.08em;
+}
+
 .action-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -1063,19 +808,42 @@ body.theme-night .star-ring-moon,
 }
 
 .pet-key {
-  border: 1.5px solid rgba(17, 19, 23, 0.24);
-  border-radius: 13px;
-  padding: 9px 2px 8px;
+  position: relative;
+  border: 1.5px solid rgba(17, 19, 23, 0.28);
+  border-radius: 12px;
+  padding: 12px 2px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 10px rgba(17, 19, 23, 0.14);
-  transition: transform 0.12s ease;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18),
+    0 4px 10px rgba(17, 19, 23, 0.16);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
 }
-.pet-key:active { transform: scale(0.94); }
+
+/* 按键顶部硬件状态 LED 细长指示灯 */
+.pet-key::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  width: 14px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.92);
+}
+
+.pet-key:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.25),
+    0 1px 3px rgba(17, 19, 23, 0.15);
+}
+
 .pet-key .k-ico {
   display: flex;
   align-items: center;
@@ -1102,7 +870,7 @@ body.theme-night .star-ring-moon,
 .pet-key.play  { background: linear-gradient(180deg, #3bf2b4, var(--c-mint-dark)); color: #072016; }
 .pet-key.sleep { background: linear-gradient(180deg, #2776ff, var(--c-blue-dark)); color: #ffffff; }
 
-/* ==================== 4. 底部控制台：照顾日记 / 小窝商店（强制高对比深色文字） ==================== */
+/* ==================== 4. 底部控制台：照顾日记 / 小窝商店（深黑高对比字体） ==================== */
 .bottom-console {
   background: linear-gradient(180deg, #f8fafc 0%, #e4eaf2 100%);
   border: 1.5px solid rgba(17, 19, 23, 0.22);
@@ -1183,7 +951,6 @@ body.theme-night .star-ring-moon,
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px rgba(255, 94, 0, 0.24);
 }
 
-/* 日记列表 */
 .logs-list {
   list-style: none;
   display: flex;
@@ -1228,19 +995,19 @@ body.theme-night .star-ring-moon,
 .log-time {
   font-family: "SF Mono", Menlo, monospace;
   font-size: 10.5px;
-  color: #64748b;
+  color: #5b6370;
   white-space: nowrap;
 }
 .log-msg {
   font-size: 12.5px;
   font-weight: 600;
-  color: #1e293b;
+  color: #111317;
   word-break: break-word;
 }
 
 .log-empty {
   text-align: center;
-  color: #64748b;
+  color: #5b6370;
   font-size: 12px;
   font-weight: 700;
   padding: 18px 0;
@@ -1254,7 +1021,7 @@ body.theme-night .star-ring-moon,
 }
 .sub-tab-btn {
   background: #ffffff;
-  border: 1.5px solid rgba(17, 19, 23, 0.15);
+  border: 1.5px solid rgba(17, 19, 23, 0.16);
   border-radius: 9px;
   padding: 6px 4px;
   font-size: 12px;
@@ -1324,7 +1091,6 @@ body.theme-night .star-ring-moon,
   cursor: default;
 }
 
-/* 底部状态标尺 */
 .te-footer {
   margin-top: 2px;
   padding-top: 5px;
@@ -1332,12 +1098,12 @@ body.theme-night .star-ring-moon,
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-family: "SF Mono", Menlo, monospace;
   font-size: 10px;
   color: var(--ink-muted);
 }
 
-/* ==================== 独立弹窗通用外壳（炫彩边框 + 浅银底座 + 深色字） ==================== */
+/* ==================== 独立弹窗 ==================== */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -1382,18 +1148,8 @@ body.theme-night .star-ring-moon,
   color: #475569;
 }
 
-.modal-title {
-  font-size: 18px;
-  font-weight: 900;
-  color: #111317;
-}
-
-.modal-desc {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #475569;
-  line-height: 1.45;
-}
+.modal-title { font-size: 18px; font-weight: 900; color: #111317; }
+.modal-desc { font-size: 12.5px; font-weight: 600; color: #475569; line-height: 1.45; }
 
 .modal-input {
   width: 100%;
@@ -1410,21 +1166,12 @@ body.theme-night .star-ring-moon,
 .modal-input::placeholder { color: #64748b; }
 .modal-input:focus { border-color: var(--c-blue); }
 
-.modal-btn-row {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
+.modal-btn-row { display: flex; justify-content: flex-end; gap: 8px; }
 .modal-cancel-btn { padding: 8px 14px; }
 .modal-primary-btn { padding: 8px 16px; }
 .modal-full-btn { width: 100%; padding: 10px; }
 
-.avatar-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
-}
+.avatar-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .avatar-btn {
   font-size: 20px;
   padding: 6px;
@@ -1439,7 +1186,6 @@ body.theme-night .star-ring-moon,
   box-shadow: 0 0 0 2px rgba(21, 101, 255, 0.2);
 }
 
-/* Toast 提示 */
 .pet-toast {
   position: fixed;
   top: 66px;
@@ -1470,7 +1216,7 @@ body.theme-night .star-ring-moon,
 
   .te-pet-shell {
     max-width: 980px;
-    height: min(90dvh, 690px);
+    height: min(92dvh, 660px);
     border-radius: 24px;
     border: 1.5px solid rgba(17, 19, 23, 0.16);
     box-shadow: 0 20px 50px rgba(17, 19, 23, 0.14);
@@ -1493,18 +1239,20 @@ body.theme-night .star-ring-moon,
     gap: 12px;
   }
 
+  .cabin-frame {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+  }
+  .cabin-metal-bezel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
   .cabin-viewport {
+    flex: 1;
+    aspect-ratio: 4 / 3;
     min-height: 0;
-  }
-
-  .pet-bed-layer {
-    width: 248px;
-  }
-
-  .pet-actor {
-    width: clamp(160px, 22vw, 192px);
-    height: clamp(160px, 22vw, 192px);
-    bottom: 28px;
   }
 
   .bottom-console {
@@ -1526,7 +1274,7 @@ body.theme-night .star-ring-moon,
 
   .te-pet-shell {
     max-width: 1220px;
-    height: min(90dvh, 840px);
+    height: min(90dvh, 800px);
     padding: 16px 22px 16px;
     gap: 10px;
   }
@@ -1536,17 +1284,7 @@ body.theme-night .star-ring-moon,
     gap: 16px;
   }
 
-  .pet-bed-layer {
-    width: 270px;
-  }
-
-  .pet-actor {
-    width: 202px;
-    height: 202px;
-    bottom: 30px;
-  }
-
   .pet-key {
-    padding: 11px 4px 10px;
+    padding: 13px 4px 10px;
   }
 }
