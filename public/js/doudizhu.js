@@ -997,6 +997,15 @@ function updateSelectionUI() {
     el.classList.toggle('selected', isSel);
   });
 
+  if (ddzState && ddzState.status === 'finishing') {
+    selectionStatus.className = 'status-hint is-valid';
+    const fp = ddzState.finalPlay;
+    selectionStatus.textContent = fp
+      ? `🏆 ${fp.playerName} 打出最后一手【${fp.label}】！正在展示收官牌面...`
+      : '🏆 牌局结束！正在展示最后一手牌...';
+    return;
+  }
+
   if (!ddzState || (ddzState.status !== 'playing' && ddzState.status !== 'bidding')) {
     selectionStatus.className = 'status-hint';
     selectionStatus.textContent = '准备好了就开始摸牌吧~';
@@ -1108,19 +1117,27 @@ function renderEndModalIfEnded(state) {
   });
 
   endHandsList.innerHTML = '';
+  const buildCardChipsHtml = (cards) => cards.map(c => {
+    const isRed = c.suit === 'H' || c.suit === 'D' || c.rank === 17;
+    const isSmallJ = c.rank === 16;
+    const sym = c.rank >= 16 ? '' : (SUIT_SYMBOLS[c.suit] || '');
+    const cls = isRed ? 'is-red' : (isSmallJ ? 'is-blue' : '');
+    return `<span class="review-card-chip ${cls}">${escapeHtml(c.label)}${sym}</span>`;
+  }).join('');
+
+  if (state.finalPlay && Array.isArray(state.finalPlay.cards) && state.finalPlay.cards.length > 0) {
+    const finalLine = document.createElement('div');
+    finalLine.className = 'end-hand-line is-final-play';
+    finalLine.innerHTML = `<span class="final-play-badge">🏆 制胜一手</span><strong>${escapeHtml(state.finalPlay.playerName)}（${escapeHtml(state.finalPlay.label || '清手')}）：</strong>${buildCardChipsHtml(state.finalPlay.cards)}`;
+    endHandsList.appendChild(finalLine);
+  }
+
   (state.endHands || []).forEach(eh => {
     const line = document.createElement('div');
     line.className = 'end-hand-line';
     const nameHtml = `<strong>${escapeHtml(eh.name)}：</strong>`;
     if (eh.hand && eh.hand.length > 0) {
-      const chipsHtml = eh.hand.map(c => {
-        const isRed = c.suit === 'H' || c.suit === 'D' || c.rank === 17;
-        const isSmallJ = c.rank === 16;
-        const sym = c.rank >= 16 ? '' : (SUIT_SYMBOLS[c.suit] || '');
-        const cls = isRed ? 'is-red' : (isSmallJ ? 'is-blue' : '');
-        return `<span class="review-card-chip ${cls}">${escapeHtml(c.label)}${sym}</span>`;
-      }).join('');
-      line.innerHTML = `${nameHtml}${chipsHtml}`;
+      line.innerHTML = `${nameHtml}${buildCardChipsHtml(eh.hand)}`;
     } else {
       line.innerHTML = `${nameHtml}<span>已全部出完 🎉</span>`;
     }

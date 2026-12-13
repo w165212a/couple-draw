@@ -346,6 +346,13 @@ function clearDdzAiTimer(room) {
   }
 }
 
+function clearDdzFinishTimer(room) {
+  if (room && room.finishTimer) {
+    clearTimeout(room.finishTimer);
+    room.finishTimer = null;
+  }
+}
+
 function broadcastDdzState(roomId) {
   const room = ddzRooms[roomId];
   if (!room) return;
@@ -373,7 +380,7 @@ function broadcastDdzState(roomId) {
     status: room.status,
     seats: publicSeats,
     humanCount: room.humans.length,
-    bottomCards: (room.status === 'playing' || room.status === 'ended') ? room.bottomCards : [],
+    bottomCards: (room.status === 'playing' || room.status === 'finishing' || room.status === 'ended') ? room.bottomCards : [],
     bottomHiddenCount: room.bottomCards.length,
     discardedCount: room.discardedCount,
     biddingSubPhase: room.biddingSubPhase,
@@ -386,6 +393,7 @@ function broadcastDdzState(roomId) {
     lastPlay: room.lastPlay,
     lastPlayIndex: room.lastPlayIndex,
     lastPlayId: room.lastPlayIndex !== null ? (activeSeats[room.lastPlayIndex]?.id || null) : null,
+    finalPlay: room.finalPlay || null,
     winnerRole: room.winnerRole,
     winnerIds: room.winnerIds,
     springType: room.springType,
@@ -411,6 +419,7 @@ function startDdzRound(roomId) {
   if (!room || room.humans.length < 2) return;
 
   clearDdzAiTimer(room);
+  clearDdzFinishTimer(room);
 
   const deal = ddzEngine.dealGame(room.mode);
   const seats = room.humans.slice(0, 2).map((h, i) => ({
@@ -466,6 +475,7 @@ function startDdzRound(roomId) {
   room.letCards = 0;
   room.lastPlay = null;
   room.lastPlayIndex = null;
+  room.finalPlay = null;
   room.passCount = 0;
   room.winnerRole = null;
   room.winnerIds = [];
@@ -495,6 +505,7 @@ function finishDdzBidding(roomId) {
   room.currentTurnIndex = room.landlordIndex;
   room.lastPlay = null;
   room.lastPlayIndex = null;
+  room.finalPlay = null;
   room.passCount = 0;
 
   io.to(ddzChannel(roomId)).emit('ddz_effect', {
@@ -606,6 +617,7 @@ function endDdzRound(roomId, winnerIndex) {
   const room = ddzRooms[roomId];
   if (!room) return;
   clearDdzAiTimer(room);
+  clearDdzFinishTimer(room);
 
   const winner = room.seats[winnerIndex];
   const winRole = winner.role;
@@ -707,22 +719,32 @@ function handleDdzPlay(roomId, seatIndex, cardIds) {
   player.lastPlayed = ddzEngine.sortCards(playedCards);
   player.lastActionText = pattern.label;
 
+  // 判定胜利（包含二人模式农民让牌提前胜利）
+  const isFarmerLetWin = room.mode === 'duo' && player.role === 'farmer' && room.letCards > 0 && player.hand.length <= room.letCards;
+  const willWin = player.hand.length === 0 || isFarmerLetWin;
+
   if (pattern.type === 'bomb' || pattern.type === 'rocket') {
     room.multiplier *= 2;
     io.to(ddzChannel(roomId)).emit('ddz_effect', {
       type: pattern.type,
-      label: `${player.name} 打出 ${pattern.label} 倍率×2！`
+      label: willWin
+        ? `🏆 ${player.name} 打出 ${pattern.label} 倍率×2 绝杀获胜！`
+        : `${player.name} 打出 ${pattern.label} 倍率×2！`
     });
   } else if (pattern.type === 'straight' || pattern.type === 'double_straight' || pattern.type.startsWith('airplane')) {
     io.to(ddzChannel(roomId)).emit('ddz_effect', {
       type: 'combo',
-      label: `${player.name} 打出 ${pattern.label} ✨`
+      label: willWin
+        ? `🏆 ${player.name} 打出 ${pattern.label} ${isFarmerLetWin ? '让牌获胜' : '清手获胜'} ✨`
+        : `${player.name} 打出 ${pattern.label} ✨`
+    });
+  } else if (willWin) {
+    io.to(ddzChannel(roomId)).emit('ddz_effect', {
+      type: 'win_play',
+      label: `🏆 ${player.name} 打出【${pattern.label}】${isFarmerLetWin ? '（让牌获胜）' : '清手获胜'}！`
     });
   }
 
-  // 判定胜利（包含二人模式农民让牌提前胜利）
-  const isFarmerLetWin = room.mode === 'duo' && player.role === 'farmer' && room.letCards > 0 && player.hand.length <= room.letCards;
-  const willWin = player.hand.length === 0 || isFarmerLetWin;
   const playSfx = (pattern.type === 'bomb' || pattern.type === 'rocket')
     ? 'bomb_sfx'
     : (pattern.type.startsWith('airplane') ? 'plane_sfx' : 'card_play');
@@ -739,7 +761,39 @@ function handleDdzPlay(roomId, seatIndex, cardIds) {
   });
 
   if (willWin) {
-    endDdzRound(roomId, seatIndex);
+    // 先在桌面定格展示最后一手牌并播放完出牌特效/语音，留出 2.2 秒让对方看清牌面后再弹出结算弹窗
+    clearDdzAiTimer(room);
+    clearDdzFinishTimer(room);
+    room.lastPlay = pattern;
+    room.lastPlayIndex = seatIndex;
+    room.passCount = 0;
+    room.currentTurnIndex = -1;
+    room.status = 'finishing';
+    // 清空其他座位的旧“不出/旧出牌”占位，让桌面聚焦清晰展示获胜者的最后一手牌
+    room.seats.forEach((s, idx) => {
+      if (idx !== seatIndex) {
+        s.lastPlayed = null;
+        s.lastActionText = '';
+      }
+    });
+    room.finalPlay = {
+      playerId: player.id,
+      playerName: player.name,
+      playerAvatar: player.avatar,
+      isAI: !!player.isAI,
+      role: player.role,
+      label: pattern.label,
+      cards: ddzEngine.sortCards(playedCards)
+    };
+    broadcastDdzState(roomId);
+
+    const finishDelayMs = Math.max(400, Number(process.env.DDZ_END_DELAY_MS) || 2200);
+    room.finishTimer = setTimeout(() => {
+      const curRoom = ddzRooms[roomId];
+      if (!curRoom || curRoom.status !== 'finishing') return;
+      curRoom.finishTimer = null;
+      endDdzRound(roomId, seatIndex);
+    }, finishDelayMs);
     return { ok: true };
   }
 
@@ -2140,9 +2194,11 @@ io.on('connection', (socket) => {
     dRoom.mode = mode;
     dRoom.humans.forEach(h => { h.isReady = false; });
     if (dRoom.status === 'ended') {
+      clearDdzFinishTimer(dRoom);
       dRoom.status = 'waiting';
       dRoom.seats = [];
       dRoom.bottomCards = [];
+      dRoom.finalPlay = null;
     }
     broadcastDdzState(userDdzRoom);
   });
