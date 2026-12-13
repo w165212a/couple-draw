@@ -873,31 +873,60 @@ html, body {
   }
 }
 
-/* ==================== 弹窗样式（工业机能卡风，完整兼容7个弹窗） ==================== */
+/* ==================== 弹窗样式（TE-MODULE 科幻工业风：3px 镭射流光框 + 浅银网格底板 + 四角螺丝） ==================== */
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(17, 19, 23, 0.58);
+  background: rgba(15, 23, 42, 0.62);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 200;
-  padding: 16px;
+  padding: 12px;
 }
 
 .modal-card {
   position: relative;
   width: 100%;
-  max-width: 390px;
-  background: #f5f7fa;
-  border: 1.5px solid rgba(17, 19, 23, 0.18);
+  max-width: 396px;
+  max-height: 94dvh;
+  overflow-y: auto;
+  border: 3px solid transparent;
   border-radius: 20px;
-  padding: 20px 18px 18px;
+  background-image:
+    linear-gradient(to right, rgba(17, 24, 39, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 24, 39, 0.055) 1px, transparent 1px),
+    linear-gradient(180deg, #f8fafc 0%, #e7eef6 100%),
+    linear-gradient(125deg, #00e5ff 0%, #6366f1 24%, #ec4899 50%, #ffd60a 76%, #20df9e 100%);
+  background-size: 18px 18px, 18px 18px, 100% 100%, 100% 100%;
+  background-origin: padding-box, padding-box, padding-box, border-box;
+  background-clip: padding-box, padding-box, padding-box, border-box;
+  padding: 14px 16px 15px;
   text-align: center;
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.3);
+  color: var(--ink-dark);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.92),
+    0 24px 56px rgba(15, 23, 42, 0.42);
   animation: popIn 0.22s ease;
+}
+
+/* 四角工业金属螺丝装饰 */
+.modal-card::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgba(17, 19, 23, 0.48) 1.5px, rgba(255, 255, 255, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle, rgba(17, 19, 23, 0.48) 1.5px, rgba(255, 255, 255, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle, rgba(17, 19, 23, 0.48) 1.5px, rgba(255, 255, 255, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle, rgba(17, 19, 23, 0.48) 1.5px, rgba(255, 255, 255, 0.7) 2.2px, transparent 2.8px);
+  background-position: top left, top right, bottom left, bottom right;
+  background-size: 7px 7px;
+  background-repeat: no-repeat;
+  z-index: 2;
 }
 
 @keyframes popIn {
@@ -905,16 +934,36 @@ html, body {
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
+.te-modal-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 0 2px;
+}
+
+.te-modal-top-bar.is-center {
+  justify-content: center;
+}
+
+.te-code-chip,
 .modal-badge {
-  display: inline-block;
-  font-family: "SF Mono", Menlo, monospace;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #4b5563;
-  background: #e2e8f0;
-  border-radius: 999px;
-  padding: 3px 10px;
+  display: inline-flex;
+  align-items: center;
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #334155;
+  background: linear-gradient(180deg, #ffffff 0%, #e7eef6 100%);
+  border: 1px solid rgba(17, 19, 23, 0.18);
+  border-radius: 6px;
+  padding: 2.5px 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.modal-badge {
   margin-bottom: 8px;
 }
 
@@ -928,6 +977,7 @@ html, body {
 .modal-sub {
   font-size: 12.5px;
   color: var(--ink-muted);
+  font-weight: 600;
   margin-bottom: 10px;
 }
 
@@ -941,33 +991,36 @@ html, body {
 .avatar-btn {
   height: 40px;
   border-radius: 10px;
-  border: 1.5px solid #d1d8e3;
-  background: #ffffff;
+  border: 1.5px solid rgba(17, 19, 23, 0.18);
+  background: linear-gradient(180deg, #ffffff 0%, #edf2f8 100%);
   font-size: 20px;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .avatar-btn.active {
   border-color: var(--c-blue);
-  background: #eff6ff;
-  box-shadow: 0 0 0 2px rgba(21, 101, 255, 0.18);
+  background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+  box-shadow: 0 0 0 2.5px rgba(21, 101, 255, 0.22);
 }
 
 .modal-input {
   width: 100%;
   padding: 10px 13px;
-  border: 1.5px solid #cbd5e1;
-  border-radius: 12px;
-  background: #fff;
+  border: 1.5px solid rgba(17, 19, 23, 0.22);
+  border-radius: 11px;
+  background: #ffffff;
   font-size: 14.5px;
-  font-weight: 600;
+  font-weight: 700;
   text-align: center;
   outline: none;
   margin-bottom: 12px;
+  box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.06);
 }
 
 .modal-input:focus {
   border-color: var(--c-blue);
+  box-shadow: 0 0 0 3px rgba(21, 101, 255, 0.16);
 }
 
 .modal-actions {
@@ -978,26 +1031,28 @@ html, body {
 .primary-btn {
   width: 100%;
   flex: 1;
-  border: none;
-  border-radius: 12px;
-  padding: 11px 14px;
+  border: 1.5px solid rgba(17, 19, 23, 0.25);
+  border-radius: 11px;
+  padding: 10px 14px;
   font-size: 13.5px;
-  font-weight: 800;
-  background: #111317;
-  color: var(--c-lime);
+  font-weight: 900;
+  background: linear-gradient(180deg, #2776ff 0%, #0a49c6 100%);
+  color: #ffffff;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 12px rgba(21, 101, 255, 0.26);
 }
 
 .cancel-btn {
   flex: 1;
-  border: none;
-  border-radius: 12px;
-  padding: 11px 14px;
+  border: 1.5px solid rgba(17, 19, 23, 0.18);
+  border-radius: 11px;
+  padding: 10px 14px;
   font-size: 13.5px;
   font-weight: 800;
-  background: #e2e8f0;
-  color: #334155;
+  background: var(--silver-bg);
+  color: var(--ink-dark);
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 /* 选词弹窗 */
@@ -1008,30 +1063,34 @@ html, body {
 .modal-header-with-timer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
+  justify-content: center;
+  margin-bottom: 5px;
 }
 
 .modal-title {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 900;
   color: var(--ink-dark);
 }
 
 .select-timer-badge {
-  display: inline-block;
-  background: #111317;
+  display: inline-flex;
+  align-items: center;
+  background: #14171f;
   color: var(--c-cyan);
-  font-family: "SF Mono", Menlo, monospace;
-  font-size: 12px;
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11.5px;
   font-weight: 800;
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  box-shadow: 0 2px 8px rgba(17, 19, 23, 0.2);
 }
 
 .select-hint {
   font-size: 12px;
   color: var(--ink-muted);
+  font-weight: 600;
   margin-bottom: 10px;
 }
 
@@ -1043,20 +1102,22 @@ html, body {
 }
 
 .candidate-card {
-  background: #ffffff;
-  border: 1.5px solid #cbd5e1;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  border: 1.5px solid rgba(17, 19, 23, 0.18);
   border-radius: 12px;
   padding: 10px 8px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  transition: border-color 0.14s ease, transform 0.12s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 3px 8px rgba(15, 23, 42, 0.06);
+  transition: border-color 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
 }
 
 .candidate-card:hover {
   border-color: var(--c-blue);
   transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(21, 101, 255, 0.18);
 }
 
 .card-word {
@@ -1079,12 +1140,13 @@ html, body {
 .refresh-words-btn,
 .custom-word-trigger-btn {
   flex: 1;
-  border: 1px solid rgba(17, 19, 23, 0.2);
+  border: 1.4px solid rgba(17, 19, 23, 0.22);
   border-radius: 10px;
-  padding: 8px 6px;
+  padding: 8.5px 6px;
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 3px 8px rgba(15, 23, 42, 0.08);
 }
 
 .refresh-words-btn {
@@ -1100,7 +1162,7 @@ html, body {
 .custom-topic-box {
   margin-top: 12px;
   background: #ffffff;
-  border: 1px solid #d1d8e3;
+  border: 1.5px solid rgba(17, 19, 23, 0.16);
   border-radius: 12px;
   padding: 10px;
   display: flex;
@@ -1119,7 +1181,7 @@ html, body {
 .custom-hint-input {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid #cbd5e1;
+  border: 1.4px solid rgba(17, 19, 23, 0.2);
   border-radius: 8px;
   font-size: 13px;
   outline: none;
@@ -1132,51 +1194,54 @@ html, body {
 
 .custom-topic-cancel-btn {
   flex: 1;
-  border: none;
+  border: 1.2px solid rgba(17, 19, 23, 0.18);
   border-radius: 8px;
   padding: 8px;
   font-size: 12px;
-  font-weight: 700;
-  background: #e2e8f0;
-  color: #334155;
+  font-weight: 800;
+  background: var(--silver-bg);
+  color: var(--ink-dark);
   cursor: pointer;
 }
 
 .custom-topic-confirm-btn {
   flex: 1.3;
-  border: none;
+  border: 1.2px solid rgba(17, 19, 23, 0.22);
   border-radius: 8px;
   padding: 8px;
   font-size: 12px;
-  font-weight: 800;
-  background: var(--c-blue);
+  font-weight: 900;
+  background: linear-gradient(180deg, #2776ff, var(--c-blue-dark));
   color: #fff;
   cursor: pointer;
 }
 
 .waiting-avatar {
   font-size: 42px;
-  margin-bottom: 6px;
+  margin: 4px 0 6px;
 }
 
-/* 拍立得回忆卡弹窗 */
+/* 本局结算弹窗（TE-MODULE 科幻工业档案风） */
 .polaroid-card {
-  max-width: 390px;
-  padding-top: 16px;
+  max-width: 404px;
+  padding: 13px 15px 14px;
 }
 
-.close-card-btn {
-  position: absolute;
-  top: 10px;
-  right: 12px;
+.close-card-btn,
+.close-gallery-btn {
   width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: none;
-  background: #e2e8f0;
-  color: #334155;
-  font-weight: 800;
+  height: 26px;
+  border-radius: 7px;
+  border: 1.3px solid rgba(17, 19, 23, 0.22);
+  background: var(--silver-bg);
+  color: var(--ink-dark);
+  font-size: 12px;
+  font-weight: 900;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 5px rgba(15, 23, 42, 0.1);
 }
 
 .polaroid-header {
@@ -1184,72 +1249,134 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin-bottom: 8px;
+  margin-bottom: 7px;
 }
 
 .polaroid-header h4 {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 900;
   color: var(--ink-dark);
+  letter-spacing: -0.01em;
 }
 
 .result-word-banner {
-  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
-  border: 1.5px solid #f59e0b;
-  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(180deg, #ffe24d 0%, #f5b700 100%);
+  border: 1.5px solid #b45309;
+  border-radius: 11px;
   padding: 6px 12px;
   margin-bottom: 8px;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 900;
   color: var(--ink-dark);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 4px 12px rgba(234, 179, 8, 0.24);
+}
+
+.word-banner-tag {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(17, 19, 23, 0.88);
+  color: #ffd60a;
 }
 
 .result-word-banner strong {
-  color: #c2410c;
-  font-size: 15px;
+  color: #111317;
+  font-size: 15.5px;
   font-weight: 900;
 }
 
 .result-word-banner.is-timeout {
-  background: linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%);
-  border-color: #ea580c;
+  background: linear-gradient(180deg, #fff4eb 0%, #ffd9be 100%);
+  border-color: var(--c-orange);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 12px rgba(255, 94, 0, 0.16);
+}
+
+.result-word-banner.is-timeout .word-banner-tag {
+  background: linear-gradient(180deg, #ff701a, #d94800);
+  color: #ffffff;
+}
+
+.result-word-banner.is-timeout strong {
+  color: #c2410c;
 }
 
 .polaroid-img-wrapper {
-  background: #fff;
-  border: 1px solid #d7dde6;
-  border-radius: 12px;
-  padding: 5px;
+  position: relative;
+  background: linear-gradient(180deg, #ffffff 0%, #e9eff6 100%);
+  border: 1.5px solid rgba(17, 19, 23, 0.18);
+  border-radius: 13px;
+  padding: 6px 6px 12px;
   margin-bottom: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+/* 精密工业底边刻度尺纹路 */
+.polaroid-img-wrapper::after {
+  content: "";
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: 4px;
+  height: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(17, 24, 39, 0.36) 0px,
+    rgba(17, 24, 39, 0.36) 1px,
+    transparent 1px,
+    transparent 6px
+  );
+  pointer-events: none;
 }
 
 .polaroid-img-wrapper img {
   width: 100%;
-  max-height: 35dvh;
+  max-height: 33dvh;
   object-fit: contain;
   border-radius: 8px;
   display: block;
+  margin: 0 auto;
 }
 
 .polaroid-tip {
   font-size: 11px;
+  font-weight: 700;
   color: var(--ink-muted);
   margin-bottom: 8px;
 }
 
 .role-choice-card {
-  background: #ffffff;
-  border: 1px solid #d1d8e3;
-  border-radius: 12px;
-  padding: 8px 9px;
+  background: linear-gradient(180deg, #ffffff 0%, #edf2f8 100%);
+  border: 1.5px solid rgba(17, 19, 23, 0.16);
+  border-radius: 13px;
+  padding: 8px 10px;
   margin-bottom: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 .choice-title {
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 900;
   color: var(--ink-dark);
   margin-bottom: 6px;
+}
+
+.choice-title span {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-left: 4px;
 }
 
 .choice-buttons {
@@ -1259,42 +1386,51 @@ html, body {
 
 .choice-role-btn {
   flex: 1;
-  border: 1.5px solid #cbd5e1;
-  background: #f8fafc;
+  border: 1.5px solid rgba(17, 19, 23, 0.2);
+  background: linear-gradient(180deg, #ffffff 0%, #e5ecf4 100%);
   color: var(--ink-dark);
-  border-radius: 9px;
-  padding: 7px;
-  font-size: 12px;
-  font-weight: 800;
+  border-radius: 10px;
+  padding: 7.5px 6px;
+  font-size: 12.5px;
+  font-weight: 900;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 5px rgba(15, 23, 42, 0.08);
+  transition: transform 0.1s ease, background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.choice-role-btn:active {
+  transform: scale(0.97);
 }
 
 .choice-role-btn.active {
-  background: #111317;
-  color: var(--c-lime);
-  border-color: #111317;
+  background: linear-gradient(180deg, #2776ff 0%, #0a49c6 100%);
+  color: #ffffff;
+  border-color: var(--c-blue-dark);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 12px rgba(21, 101, 255, 0.32);
 }
 
 .choice-status {
   margin-top: 5px;
-  font-size: 11px;
+  font-size: 10.5px;
+  font-weight: 700;
   color: var(--ink-muted);
 }
 
 .next-round-btn {
   width: 100%;
-  border: 1.5px solid rgba(17, 19, 23, 0.25);
-  border-radius: 11px;
+  border: 1.5px solid rgba(17, 19, 23, 0.28);
+  border-radius: 12px;
   padding: 10px 14px;
   margin-bottom: 7px;
-  background: linear-gradient(180deg, #ff701a 0%, #d94800 100%);
+  background: linear-gradient(180deg, #2776ff 0%, #0a49c6 100%);
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 900;
+  letter-spacing: 0.02em;
   cursor: pointer;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 4px 12px rgba(217, 72, 0, 0.28);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    0 5px 14px rgba(21, 101, 255, 0.3);
   transition: transform 0.1s ease, opacity 0.15s ease;
 }
 
@@ -1308,20 +1444,30 @@ html, body {
 }
 
 .next-round-countdown {
-  font-size: 11.5px;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(17, 19, 23, 0.14);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 11px;
+  font-weight: 800;
   color: var(--ink-dark);
 }
 
 .next-round-countdown span {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
   color: var(--c-orange);
   font-weight: 900;
+  font-size: 12px;
 }
 
 /* 云端共享画册与大图预览弹窗 */
 .gallery-modal-card {
   max-width: 480px;
-  max-height: 84dvh;
+  max-height: 86dvh;
   display: flex;
   flex-direction: column;
 }
@@ -1329,19 +1475,8 @@ html, body {
 .gallery-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   margin-bottom: 4px;
-}
-
-.close-gallery-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: none;
-  background: #e2e8f0;
-  color: #334155;
-  font-weight: 800;
-  cursor: pointer;
 }
 
 .gallery-tip {

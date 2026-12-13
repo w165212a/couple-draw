@@ -764,7 +764,7 @@ clearGalleryBtn.addEventListener('click', () => {
   }
 });
 
-// 9. 生成本局结算拍立得画作卡（同时支持猜中胜利与超时未猜中，绝不复用上一局旧图）
+// 9. 生成本局结算科幻工业风档案卡（同时支持猜中胜利与超时未猜中，绝不复用上一局旧图）
 function renderRoundResultCard({
   isWin,
   word,
@@ -783,20 +783,62 @@ function renderRoundResultCard({
   card.height = 840;
   const c = card.getContext('2d');
 
-  c.fillStyle = isWin ? '#FFFDF9' : '#F8FAFC';
+  // 1. 浅银拉丝科技底板 + 细密工程网格
+  const bgGrad = c.createLinearGradient(0, 0, 0, card.height);
+  bgGrad.addColorStop(0, '#F8FAFC');
+  bgGrad.addColorStop(1, '#E6EDF6');
+  c.fillStyle = bgGrad;
   c.fillRect(0, 0, card.width, card.height);
 
-  c.strokeStyle = isWin ? '#EADECF' : '#CBD5E1';
-  c.lineWidth = 4;
-  c.strokeRect(4, 4, card.width - 8, card.height - 8);
+  c.strokeStyle = 'rgba(17, 24, 39, 0.055)';
+  c.lineWidth = 1;
+  for (let gx = 24; gx < card.width; gx += 24) {
+    c.beginPath();
+    c.moveTo(gx, 0);
+    c.lineTo(gx, card.height);
+    c.stroke();
+  }
+  for (let gy = 24; gy < card.height; gy += 24) {
+    c.beginPath();
+    c.moveTo(0, gy);
+    c.lineTo(card.width, gy);
+    c.stroke();
+  }
 
-  const margin = 40;
-  const photoSize = 560;
+  // 2. 顶部 6px 镭射流光饰条 + 精密外框
+  const holoGrad = c.createLinearGradient(0, 0, card.width, 0);
+  holoGrad.addColorStop(0, '#00E5FF');
+  holoGrad.addColorStop(0.25, '#6366F1');
+  holoGrad.addColorStop(0.5, '#EC4899');
+  holoGrad.addColorStop(0.75, '#FFD60A');
+  holoGrad.addColorStop(1, '#20DF9E');
+  c.fillStyle = holoGrad;
+  c.fillRect(0, 0, card.width, 7);
+
+  c.strokeStyle = 'rgba(17, 19, 23, 0.22)';
+  c.lineWidth = 3;
+  c.strokeRect(2, 2, card.width - 4, card.height - 4);
+
+  // 3. 顶部工业参数条
+  const margin = 36;
+  c.fillStyle = '#475569';
+  c.font = 'bold 14px "SF Mono", Menlo, Consolas, monospace';
+  c.fillText('TE-ARCHIVE // DRAW_UNIT.01', margin, 36);
+
+  c.fillStyle = isWin ? '#10B981' : '#FF5E00';
+  c.font = 'bold 14px "SF Mono", Menlo, Consolas, monospace';
+  const statusTag = isWin ? '● MATCHED // SYNC OK' : '● TIMEOUT // REVEALED';
+  const tagWidth = c.measureText(statusTag).width;
+  c.fillText(statusTag, card.width - margin - tagWidth, 36);
+
+  // 4. 中央纯白高清画布取景窗
+  const photoTop = 52;
+  const photoSize = 568;
   c.fillStyle = '#FFFFFF';
-  c.fillRect(margin, margin, photoSize, photoSize);
-  c.strokeStyle = isWin ? '#F0E5D8' : '#CBD5E1';
+  c.fillRect(margin, photoTop, photoSize, photoSize);
+  c.strokeStyle = 'rgba(17, 19, 23, 0.24)';
   c.lineWidth = 2;
-  c.strokeRect(margin, margin, photoSize, photoSize);
+  c.strokeRect(margin, photoTop, photoSize, photoSize);
 
   // 按画板真实宽高比等比居中绘制本局实时画作，防止异形屏保存变形
   if (canvas.width > 0 && canvas.height > 0) {
@@ -804,58 +846,84 @@ function renderRoundResultCard({
     const drawW = canvas.width * scale;
     const drawH = canvas.height * scale;
     const drawX = margin + (photoSize - drawW) / 2;
-    const drawY = margin + (photoSize - drawH) / 2;
+    const drawY = photoTop + (photoSize - drawH) / 2;
     c.drawImage(canvas, drawX, drawY, drawW, drawH);
   }
 
+  // 5. 底部科技铭牌信息区
+  const infoTop = photoTop + photoSize;
   c.fillStyle = '#111317';
-  c.font = 'bold 36px -apple-system, sans-serif';
-  c.fillText(`“${word || ''}”`, margin, photoSize + margin + 55);
+  c.font = '900 36px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  c.fillText(`“${word || ''}”`, margin, infoTop + 52);
 
-  c.fillStyle = isWin ? '#FF6B81' : '#EA580C';
-  c.font = 'bold 18px -apple-system, sans-serif';
-  const hintSummary = hint1 ? `💡 线索：${hint1}${hint2 ? ' · ' + hint2 : ''}` : (isWin ? '💡 甜蜜默契考验' : '⏰ 差一点点就猜到啦');
-  c.fillText(hintSummary, margin, photoSize + margin + 95);
+  c.fillStyle = isWin ? '#1565FF' : '#EA580C';
+  c.font = 'bold 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  const hintSummary = hint1 ? `💡 线索：${hint1}${hint2 ? ' · ' + hint2 : ''}` : (isWin ? '💡 默契信号同步完成' : '⏰ 差一点点就猜到啦');
+  c.fillText(hintSummary, margin, infoTop + 90);
 
-  c.fillStyle = '#525B68';
-  c.font = '22px -apple-system, sans-serif';
+  c.fillStyle = '#334155';
+  c.font = 'bold 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   const subInfo = isWin
     ? `🎨 画手: ${drawerAvatar || '🎨'} ${drawer || '画手'}  |  💡 猜中: ${guesserAvatar || '💡'} ${guesser || '猜题人'}`
     : `🎨 画手: ${drawerAvatar || '🎨'} ${drawer || '画手'}  |  ⏰ 本局时间到未猜中`;
-  c.fillText(subInfo, margin, photoSize + margin + 135);
+  c.fillText(subInfo, margin, infoTop + 130);
 
   const now = new Date();
-  const dateStr = `${now.getFullYear()}.${now.getMonth() + 1}.${now.getDate()}`;
-  c.font = '18px -apple-system, sans-serif';
-  c.fillStyle = '#8B95A5';
+  const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+  c.font = 'bold 16px "SF Mono", Menlo, Consolas, monospace';
+  c.fillStyle = '#64748B';
   c.fillText(
-    isWin ? `⏱️ 耗时 ${seconds || 1}秒 · ${dateStr}` : `⏰ 本局答案揭晓 · ${dateStr}`,
+    isWin ? `TIME: ${seconds || 1}s // ${dateStr}` : `REVEAL // ${dateStr}`,
     margin,
-    photoSize + margin + 170
+    infoTop + 168
   );
 
+  // 6. 科幻机能印章
   c.save();
-  c.translate(card.width - margin - 150, card.height - margin - 45);
-  c.rotate(-0.06);
-  c.strokeStyle = isWin ? '#FF6B81' : '#F97316';
-  c.lineWidth = 2;
-  c.strokeRect(0, 0, 160, 42);
-  c.fillStyle = isWin ? '#FF6B81' : '#EA580C';
-  c.font = 'bold 16px -apple-system, sans-serif';
-  c.fillText(isWin ? '💕 默契猜画印章 💕' : '⏰ 答案揭晓留念', isWin ? 10 : 18, 26);
+  c.translate(card.width - margin - 166, card.height - 76);
+  c.rotate(-0.05);
+  c.fillStyle = isWin ? 'rgba(21, 101, 255, 0.08)' : 'rgba(255, 94, 0, 0.09)';
+  c.fillRect(0, 0, 166, 42);
+  c.strokeStyle = isWin ? '#1565FF' : '#FF5E00';
+  c.lineWidth = 2.5;
+  c.strokeRect(0, 0, 166, 42);
+  c.fillStyle = isWin ? '#1565FF' : '#D94800';
+  c.font = '900 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  c.fillText(isWin ? '★ 默契猜画印章' : '⏱ 答案揭晓留念', 20, 27);
   c.restore();
 
-  const dataUrl = card.toDataURL('image/jpeg', 0.8);
+  // 7. 四角金属微螺丝点
+  const screws = [
+    [16, 20],
+    [card.width - 16, 20],
+    [16, card.height - 16],
+    [card.width - 16, card.height - 16]
+  ];
+  screws.forEach(([sx, sy]) => {
+    c.beginPath();
+    c.arc(sx, sy, 4.5, 0, Math.PI * 2);
+    c.fillStyle = '#94A3B8';
+    c.fill();
+    c.strokeStyle = '#334155';
+    c.lineWidth = 1.2;
+    c.stroke();
+  });
+
+  const dataUrl = card.toDataURL('image/jpeg', 0.85);
   polaroidImage.src = dataUrl;
 
-  if (victoryHeaderIcon) victoryHeaderIcon.innerText = isWin ? '💖' : '⏰';
+  const victoryCodeChip = document.getElementById('victoryCodeChip');
+  if (victoryCodeChip) {
+    victoryCodeChip.innerText = isWin ? '[ TE-SETTLEMENT // MATCHED ]' : '[ TE-SETTLEMENT // TIMEOUT ]';
+  }
+  if (victoryHeaderIcon) victoryHeaderIcon.innerText = isWin ? '✨' : '⏰';
   if (victoryHeaderTitle) victoryHeaderTitle.innerText = isWin ? '心有灵犀！猜中啦！' : '时间到！遗憾未猜中~';
   if (roundResultWordText) roundResultWordText.innerText = `【${word || '--'}】`;
   if (roundResultWordBanner) roundResultWordBanner.classList.toggle('is-timeout', !isWin);
   if (polaroidTip) {
     polaroidTip.innerText = isWin
-      ? '📱 手机端长按上方图片即可保存到相册'
-      : '🎨 这是本局画作与答案，选好下局角色即可点按钮开下一局~';
+      ? '📱 手机端长按上方档案卡即可保存到相册'
+      : '🎨 本局画作与答案已揭晓，选好下局角色即可点按钮开下一局~';
   }
 
   if (isWin && !skipSaveGallery) {
@@ -866,12 +934,12 @@ function renderRoundResultCard({
   victoryModal.style.display = 'flex';
 
   let remaining = Math.max(3, Number(autoNextSeconds) || 10);
-  nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span> 秒后自动开始（也可点击上方按钮立即开始）`;
+  nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span>s 后自动开始（也可立即点击上方按钮）`;
   if (countdownInterval) clearInterval(countdownInterval);
   countdownInterval = setInterval(() => {
     remaining--;
     if (remaining > 0) {
-      nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span> 秒后自动开始（也可点击上方按钮立即开始）`;
+      nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span>s 后自动开始（也可立即点击上方按钮）`;
     } else {
       clearInterval(countdownInterval);
       countdownInterval = null;

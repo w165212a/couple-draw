@@ -191,9 +191,12 @@
   <!-- 2. 开局画手自主选词弹窗 -->
   <div class="modal-overlay" id="wordSelectModal" style="display: none;">
     <div class="modal-card select-word-card">
+      <div class="te-modal-top-bar">
+        <span class="te-code-chip">[ WORD_SELECT // DRAW.01 ]</span>
+        <span class="select-timer-badge" id="selectTimerBadge">⏱️ 15s</span>
+      </div>
       <div class="modal-header-with-timer">
         <span class="modal-title">🎨 请挑选你要画的题目</span>
-        <span class="select-timer-badge" id="selectTimerBadge">⏱️ 15s</span>
       </div>
       <p class="select-hint">点击卡片选定（下方附带对方会收到的进阶线索）：</p>
 
@@ -219,6 +222,9 @@
   <!-- 3. 猜题人等待画手选词弹窗 -->
   <div class="modal-overlay" id="guesserWaitingModal" style="display: none;">
     <div class="modal-card">
+      <div class="te-modal-top-bar is-center">
+        <span class="te-code-chip">[ STANDBY // DRAW.01 ]</span>
+      </div>
       <div class="waiting-avatar" id="waitingDrawerAvatar">🎨</div>
       <h3 id="waitingDrawerTitle">画手正在选词中...</h3>
       <p class="modal-sub">请准备好你的火眼金睛，马上开画！</p>
@@ -240,17 +246,21 @@
     </div>
   </div>
 
-  <!-- 5. 本局结算弹窗（猜中拍立得回忆卡 / 未猜中答案揭晓卡，统一支持选角色与立即开始下一局） -->
+  <!-- 5. 本局结算弹窗（TE-MODULE 科幻工业风：猜中拍立得档案卡 / 未猜中答案揭晓卡） -->
   <div class="modal-overlay" id="victoryModal" style="display: none;">
     <div class="modal-card polaroid-card">
-      <button type="button" class="close-card-btn" id="closeVictoryBtn" title="关闭弹窗">✕</button>
+      <div class="te-modal-top-bar">
+        <span class="te-code-chip" id="victoryCodeChip">[ TE-SETTLEMENT // DRAW.01 ]</span>
+        <button type="button" class="close-card-btn" id="closeVictoryBtn" title="关闭弹窗">✕</button>
+      </div>
       <div class="polaroid-header">
-        <span class="heart-icon" id="victoryHeaderIcon">💖</span>
+        <span class="heart-icon" id="victoryHeaderIcon">✨</span>
         <h4 id="victoryHeaderTitle">心有灵犀！猜中啦！</h4>
       </div>
 
       <div class="result-word-banner" id="roundResultWordBanner">
-        本局词语：<strong id="roundResultWordText">--</strong>
+        <span class="word-banner-tag">ANSWER</span>
+        <span>本局词语：<strong id="roundResultWordText">--</strong></span>
       </div>
 
       <div class="polaroid-img-wrapper">
@@ -259,8 +269,8 @@
 
       <p class="polaroid-tip" id="polaroidTip">📱 手机端长按上方图片即可保存到相册</p>
 
-      <div class="role-choice-card" id="roleChoiceCard">
-        <div class="choice-title">下局想当什么？（可自由挑选）</div>
+      <div class="role-choice-card screws" id="roleChoiceCard">
+        <div class="choice-title">下局想当什么？<span>// NEXT ROLE</span></div>
         <div class="choice-buttons">
           <button type="button" class="choice-role-btn" id="chooseDrawerBtn">🎨 我想画画</button>
           <button type="button" class="choice-role-btn" id="chooseGuesserBtn">🤔 我想猜题</button>
@@ -268,8 +278,8 @@
         <div class="choice-status" id="myChoiceStatus">（双方未选或冲突时自动轮流互换）</div>
       </div>
 
-      <button type="button" class="next-round-btn" id="startNextRoundBtn">
-        ▶️ 开始下一局 // NEXT ROUND →
+      <button type="button" class="next-round-btn screws" id="startNextRoundBtn">
+        ▶ 开始下一局 // NEXT ROUND →
       </button>
 
       <div class="next-round-countdown" id="nextRoundTimer">
@@ -281,9 +291,12 @@
   <!-- 6. 云端共享画册弹窗 -->
   <div class="modal-overlay" id="galleryModal" style="display: none;">
     <div class="modal-card gallery-modal-card">
+      <div class="te-modal-top-bar">
+        <span class="te-code-chip">[ CLOUD ARCHIVE // GALLERY ]</span>
+        <button type="button" class="close-gallery-btn" id="closeGalleryBtn">✕</button>
+      </div>
       <div class="gallery-header">
         <h3>📖 我们的共享画册</h3>
-        <button type="button" class="close-gallery-btn" id="closeGalleryBtn">✕</button>
       </div>
       <p class="gallery-tip">云端双人共享保存，点击卡片可查看大图详情并返回~</p>
 
@@ -296,6 +309,9 @@
   <!-- 7. 画册大图预览弹窗 -->
   <div class="modal-overlay" id="imagePreviewModal" style="display: none;">
     <div class="modal-card preview-modal-card">
+      <div class="te-modal-top-bar">
+        <span class="te-code-chip">[ ARCHIVE VIEW // DETAIL ]</span>
+      </div>
       <div class="preview-header">
         <button type="button" class="back-pill-btn" id="closePreviewBtn">← 返回画册</button>
         <span class="preview-title" id="previewTitle">画作详情</span>
