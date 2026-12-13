@@ -240,20 +240,24 @@
     </div>
   </div>
 
-  <!-- 5. 猜中胜利：拍立得画作回忆卡弹窗 -->
+  <!-- 5. 本局结算弹窗（猜中拍立得回忆卡 / 未猜中答案揭晓卡，统一支持选角色与立即开始下一局） -->
   <div class="modal-overlay" id="victoryModal" style="display: none;">
     <div class="modal-card polaroid-card">
       <button type="button" class="close-card-btn" id="closeVictoryBtn" title="关闭弹窗">✕</button>
       <div class="polaroid-header">
-        <span class="heart-icon">💖</span>
-        <h4>心有灵犀！猜中啦！</h4>
+        <span class="heart-icon" id="victoryHeaderIcon">💖</span>
+        <h4 id="victoryHeaderTitle">心有灵犀！猜中啦！</h4>
+      </div>
+
+      <div class="result-word-banner" id="roundResultWordBanner">
+        本局词语：<strong id="roundResultWordText">--</strong>
       </div>
 
       <div class="polaroid-img-wrapper">
-        <img id="polaroidImage" src="" alt="画作回忆卡">
+        <img id="polaroidImage" src="" alt="本局画作结算卡">
       </div>
 
-      <p class="polaroid-tip">📱 手机端长按上方图片即可保存到相册</p>
+      <p class="polaroid-tip" id="polaroidTip">📱 手机端长按上方图片即可保存到相册</p>
 
       <div class="role-choice-card" id="roleChoiceCard">
         <div class="choice-title">下局想当什么？（可自由挑选）</div>
@@ -264,8 +268,12 @@
         <div class="choice-status" id="myChoiceStatus">（双方未选或冲突时自动轮流互换）</div>
       </div>
 
+      <button type="button" class="next-round-btn" id="startNextRoundBtn">
+        ▶️ 开始下一局 // NEXT ROUND →
+      </button>
+
       <div class="next-round-countdown" id="nextRoundTimer">
-        下一局将在 <span>6</span> 秒后开始...
+        下一局将在 <span>10</span> 秒后自动开始...
       </div>
     </div>
   </div>

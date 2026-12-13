@@ -895,6 +895,159 @@ function broadcastRoomInfo(roomId) {
   });
 }
 
+// 选词倒计时共用循环（提升至模块级，确保计时器回调与重连逻辑均可稳定调用）
+function startWordPickCountdown(roomId) {
+  const room = rooms[roomId];
+  if (!room || room.state !== 'selecting_word') return;
+  if (room.wordPickInterval) clearInterval(room.wordPickInterval);
+
+  room.wordPickInterval = setInterval(() => {
+    if (room.wordPickPaused) return;
+    room.wordPickSeconds--;
+    io.to(drawChannel(roomId)).emit('word_pick_tick', { seconds: room.wordPickSeconds });
+
+    if (room.wordPickSeconds <= 0) {
+      clearInterval(room.wordPickInterval);
+      room.wordPickInterval = null;
+      const defaultChoice = room.candidateWords[0];
+      console.log(`[${roomId}] 选词超时，自动选择第 1 个词: 【${defaultChoice.word}】`);
+      startDrawingPhase(roomId, defaultChoice);
+    }
+  }, 1000);
+}
+
+// 仲裁下一局画手
+function resolveNextDrawer(roomId) {
+  const room = rooms[roomId];
+  if (!room || room.players.length < 2) return;
+
+  const p0 = room.players[0];
+  const p1 = room.players[1];
+  const pref0 = p0?.preferredRole;
+  const pref1 = p1?.preferredRole;
+
+  if (pref0 === 'drawer' && pref1 !== 'drawer') {
+    room.currentDrawerIndex = 0;
+  } else if (pref1 === 'drawer' && pref0 !== 'drawer') {
+    room.currentDrawerIndex = 1;
+  } else if (pref0 === 'guesser' && pref1 !== 'guesser') {
+    room.currentDrawerIndex = 1;
+  } else if (pref1 === 'guesser' && pref0 !== 'guesser') {
+    room.currentDrawerIndex = 0;
+  } else {
+    room.currentDrawerIndex = 1 - room.currentDrawerIndex;
+  }
+
+  if (p0) p0.preferredRole = null;
+  if (p1) p1.preferredRole = null;
+}
+
+// 开始自主选词阶段 (4 选 1 + 换一批)
+function startWordSelectionPhase(roomId) {
+  const room = rooms[roomId];
+  if (!room || room.players.length < 2) return;
+
+  if (room.nextRoundTimeout) {
+    clearTimeout(room.nextRoundTimeout);
+    room.nextRoundTimeout = null;
+  }
+  if (room.timerInterval) {
+    clearInterval(room.timerInterval);
+    room.timerInterval = null;
+  }
+  if (room.wordPickInterval) {
+    clearInterval(room.wordPickInterval);
+    room.wordPickInterval = null;
+  }
+
+  room.state = 'selecting_word';
+  room.isPaused = false;
+  room.wordPickPaused = false;
+  room.candidateWords = getCandidateWords(4, [], room.cloudCustomWords || []);
+  room.wordPickSeconds = 15;
+  room.hint1Revealed = false;
+  room.hint2Revealed = false;
+
+  const drawer = room.players[room.currentDrawerIndex];
+  const guesser = room.players[1 - room.currentDrawerIndex];
+
+  console.log(`[${roomId}] 画手 ${drawer.name} 挑选词汇，备选:`, room.candidateWords.map(c => c.word));
+
+  io.to(drawer.socketId).emit('pick_word_turn', {
+    candidates: room.candidateWords,
+    duration: room.wordPickSeconds
+  });
+
+  io.to(guesser.socketId).emit('guesser_waiting_pick', {
+    drawerName: drawer.name,
+    drawerAvatar: drawer.avatar,
+    duration: room.wordPickSeconds
+  });
+
+  broadcastRoomInfo(roomId);
+  startWordPickCountdown(roomId);
+}
+
+// 正式进入作画与猜题阶段
+function startDrawingPhase(roomId, wordObj) {
+  const room = rooms[roomId];
+  if (!room || room.players.length < 2) return;
+
+  if (room.nextRoundTimeout) {
+    clearTimeout(room.nextRoundTimeout);
+    room.nextRoundTimeout = null;
+  }
+
+  room.currentWordObj = wordObj;
+  room.state = 'playing';
+  room.isPaused = false;
+  room.wordPickPaused = false;
+  room.drawHistory = [];
+  room.timerSeconds = Math.max(2, Number(process.env.DRAW_ROUND_SECONDS) || 90);
+  room.roundStartTime = Date.now();
+  room.hint1Revealed = false;
+  room.hint2Revealed = false;
+
+  const drawer = room.players[room.currentDrawerIndex];
+  const guesser = room.players[1 - room.currentDrawerIndex];
+
+  io.to(drawer.socketId).emit('round_start', {
+    isDrawer: true,
+    word: wordObj.word,
+    hint1: wordObj.hint1,
+    hint2: wordObj.hint2,
+    drawerName: drawer.name,
+    drawerAvatar: drawer.avatar,
+    guesserName: guesser.name,
+    guesserAvatar: guesser.avatar
+  });
+
+  io.to(guesser.socketId).emit('round_start', {
+    isDrawer: false,
+    wordLength: wordObj.word.length,
+    drawerName: drawer.name,
+    drawerAvatar: drawer.avatar,
+    guesserName: guesser.name,
+    guesserAvatar: guesser.avatar
+  });
+
+  broadcastRoomInfo(roomId);
+  startOrResumeGameTimer(roomId);
+}
+
+// 安全推进到下一局（手动点击“开始下一局”或倒计时自动触发共用，防重入）
+function proceedToNextRound(roomId) {
+  const room = rooms[roomId];
+  if (!room || room.state !== 'round_end' || room.players.length < 2) return;
+
+  if (room.nextRoundTimeout) {
+    clearTimeout(room.nextRoundTimeout);
+    room.nextRoundTimeout = null;
+  }
+  resolveNextDrawer(roomId);
+  startWordSelectionPhase(roomId);
+}
+
 // 启动或恢复游戏倒计时
 function startOrResumeGameTimer(roomId) {
   const room = rooms[roomId];
@@ -934,22 +1087,31 @@ function startOrResumeGameTimer(roomId) {
       room.isPaused = false;
 
       const drawer = room.players[room.currentDrawerIndex];
-      io.to(drawChannel(roomId)).emit('round_timeout', {
+      const guesser = room.players[1 - room.currentDrawerIndex];
+      const autoNextSeconds = Math.max(2, Number(process.env.DRAW_AUTO_NEXT_SECONDS) || 10);
+
+      console.log(`[${roomId}] 本局超时未猜中，答案: 【${room.currentWordObj.word}】`);
+
+      const timeoutPayload = {
         word: room.currentWordObj.word,
         hint1: room.currentWordObj.hint1,
         hint2: room.currentWordObj.hint2,
-        drawerName: drawer ? drawer.name : '画手'
-      });
+        drawerName: drawer ? drawer.name : '画手',
+        drawerAvatar: drawer ? drawer.avatar : '🎨',
+        guesserName: guesser ? guesser.name : '猜题人',
+        guesserAvatar: guesser ? guesser.avatar : '🤔',
+        autoNextSeconds
+      };
+      room.lastRoundResult = { event: 'round_timeout', payload: timeoutPayload };
+
+      io.to(drawChannel(roomId)).emit('round_timeout', timeoutPayload);
 
       broadcastRoomInfo(roomId);
 
       if (room.nextRoundTimeout) clearTimeout(room.nextRoundTimeout);
       room.nextRoundTimeout = setTimeout(() => {
-        if (rooms[roomId] && rooms[roomId].players.length >= 2) {
-          resolveNextDrawer(roomId);
-          startWordSelectionPhase(roomId);
-        }
-      }, 6500);
+        proceedToNextRound(roomId);
+      }, (autoNextSeconds + 0.5) * 1000);
     }
   }, 1000);
 }
@@ -1079,6 +1241,19 @@ io.on('connection', (socket) => {
           seconds: currentRoom.wordPickSeconds
         });
       }
+    } else if (currentRoom.state === 'round_end' && currentRoom.players.length >= 2) {
+      socket.emit('sync_canvas', currentRoom.drawHistory || []);
+      if (currentRoom.lastRoundResult) {
+        socket.emit(currentRoom.lastRoundResult.event, {
+          ...currentRoom.lastRoundResult.payload,
+          skipSaveGallery: true
+        });
+      }
+      if (!currentRoom.nextRoundTimeout) {
+        currentRoom.nextRoundTimeout = setTimeout(() => {
+          proceedToNextRound(userRoom);
+        }, 6500);
+      }
     }
   });
 
@@ -1136,66 +1311,14 @@ io.on('connection', (socket) => {
     broadcastRoomInfo(userRoom);
   });
 
-  // 选词倒计时共用循环（支持自定义出题时暂停/恢复）
-  function startWordPickCountdown(roomId) {
-    const room = rooms[roomId];
-    if (!room || room.state !== 'selecting_word') return;
-    if (room.wordPickInterval) clearInterval(room.wordPickInterval);
-
-    room.wordPickInterval = setInterval(() => {
-      if (room.wordPickPaused) return;
-      room.wordPickSeconds--;
-      io.to(drawChannel(roomId)).emit('word_pick_tick', { seconds: room.wordPickSeconds });
-
-      if (room.wordPickSeconds <= 0) {
-        clearInterval(room.wordPickInterval);
-        room.wordPickInterval = null;
-        const defaultChoice = room.candidateWords[0];
-        console.log(`[${roomId}] 选词超时，自动选择第 1 个词: 【${defaultChoice.word}】`);
-        startDrawingPhase(roomId, defaultChoice);
-      }
-    }, 1000);
-  }
-
-  // 开始自主选词阶段 (4 选 1 + 换一批)
-  function startWordSelectionPhase(roomId) {
-    const room = rooms[roomId];
-    if (!room || room.players.length < 2) return;
-
-    if (room.nextRoundTimeout) {
-      clearTimeout(room.nextRoundTimeout);
-      room.nextRoundTimeout = null;
-    }
-    if (room.timerInterval) clearInterval(room.timerInterval);
-    if (room.wordPickInterval) clearInterval(room.wordPickInterval);
-
-    room.state = 'selecting_word';
-    room.isPaused = false;
-    room.wordPickPaused = false;
-    room.candidateWords = getCandidateWords(4, [], room.cloudCustomWords || []);
-    room.wordPickSeconds = 15;
-    room.hint1Revealed = false;
-    room.hint2Revealed = false;
-
-    const drawer = room.players[room.currentDrawerIndex];
-    const guesser = room.players[1 - room.currentDrawerIndex];
-
-    console.log(`[${roomId}] 画手 ${drawer.name} 挑选词汇，备选:`, room.candidateWords.map(c => c.word));
-
-    io.to(drawer.socketId).emit('pick_word_turn', {
-      candidates: room.candidateWords,
-      duration: room.wordPickSeconds
-    });
-
-    io.to(guesser.socketId).emit('guesser_waiting_pick', {
-      drawerName: drawer.name,
-      drawerAvatar: drawer.avatar,
-      duration: room.wordPickSeconds
-    });
-
-    broadcastRoomInfo(roomId);
-    startWordPickCountdown(roomId);
-  }
+  // 结算弹窗手动点击“开始下一局”（猜中或未猜中均支持立即开局）
+  socket.on('start_next_round', () => {
+    if (!userRoom || !rooms[userRoom]) return;
+    const room = rooms[userRoom];
+    if (room.state !== 'round_end' || room.players.length < 2) return;
+    console.log(`[${userRoom}] 玩家 ${userName} 点击立即开始下一局`);
+    proceedToNextRound(userRoom);
+  });
 
   // 画手点“自己出题”时暂停选词倒计时，防止打字超时被系统切词
   socket.on('pause_word_pick', () => {
@@ -1273,80 +1396,6 @@ io.on('connection', (socket) => {
     console.log(`[${userRoom}] 画手 ${drawer.name} 选中: 【${cleanWord}】`);
     startDrawingPhase(userRoom, { word: cleanWord, hint1, hint2 });
   });
-
-  // 正式进入作画与猜题阶段
-  function startDrawingPhase(roomId, wordObj) {
-    const room = rooms[roomId];
-    if (!room || room.players.length < 2) return;
-
-    if (room.nextRoundTimeout) {
-      clearTimeout(room.nextRoundTimeout);
-      room.nextRoundTimeout = null;
-    }
-
-    room.currentWordObj = wordObj;
-    room.state = 'playing';
-    room.isPaused = false;
-    room.wordPickPaused = false;
-    room.drawHistory = [];
-    room.timerSeconds = 90;
-    room.roundStartTime = Date.now();
-    room.hint1Revealed = false;
-    room.hint2Revealed = false;
-
-    const drawer = room.players[room.currentDrawerIndex];
-    const guesser = room.players[1 - room.currentDrawerIndex];
-
-    io.to(drawer.socketId).emit('round_start', {
-      isDrawer: true,
-      word: wordObj.word,
-      hint1: wordObj.hint1,
-      hint2: wordObj.hint2,
-      drawerName: drawer.name,
-      drawerAvatar: drawer.avatar,
-      guesserName: guesser.name,
-      guesserAvatar: guesser.avatar
-    });
-
-    io.to(guesser.socketId).emit('round_start', {
-      isDrawer: false,
-      wordLength: wordObj.word.length,
-      drawerName: drawer.name,
-      drawerAvatar: drawer.avatar,
-      guesserName: guesser.name,
-      guesserAvatar: guesser.avatar
-    });
-
-    broadcastRoomInfo(roomId);
-
-    startOrResumeGameTimer(roomId);
-  }
-
-  // 仲裁下一局画手
-  function resolveNextDrawer(roomId) {
-    const room = rooms[roomId];
-    if (!room || room.players.length < 2) return;
-
-    const p0 = room.players[0];
-    const p1 = room.players[1];
-    const pref0 = p0?.preferredRole;
-    const pref1 = p1?.preferredRole;
-
-    if (pref0 === 'drawer' && pref1 !== 'drawer') {
-      room.currentDrawerIndex = 0;
-    } else if (pref1 === 'drawer' && pref0 !== 'drawer') {
-      room.currentDrawerIndex = 1;
-    } else if (pref0 === 'guesser' && pref1 !== 'guesser') {
-      room.currentDrawerIndex = 1;
-    } else if (pref1 === 'guesser' && pref0 !== 'guesser') {
-      room.currentDrawerIndex = 0;
-    } else {
-      room.currentDrawerIndex = 1 - room.currentDrawerIndex;
-    }
-
-    if (p0) p0.preferredRole = null;
-    if (p1) p1.preferredRole = null;
-  }
 
   // 绘图同步：在暂停状态下开启【双人涂鸦】，任何一方均可画画！
   socket.on('draw_action', (data) => {
@@ -1429,7 +1478,9 @@ io.on('connection', (socket) => {
         `你画我猜猜中【${room.currentWordObj.word}】`
       );
 
-      io.to(drawChannel(userRoom)).emit('round_win', {
+      const autoNextSeconds = Math.max(2, Number(process.env.DRAW_AUTO_NEXT_SECONDS) || 10);
+
+      const winPayload = {
         word: room.currentWordObj.word,
         hint1: room.currentWordObj.hint1,
         hint2: room.currentWordObj.hint2,
@@ -1438,18 +1489,19 @@ io.on('connection', (socket) => {
         guesserName: currentGuesser.name,
         guesserAvatar: currentGuesser.avatar,
         elapsedSeconds,
-        petRewardCoins: 15
-      });
+        petRewardCoins: 15,
+        autoNextSeconds
+      };
+      room.lastRoundResult = { event: 'round_win', payload: winPayload };
+
+      io.to(drawChannel(userRoom)).emit('round_win', winPayload);
 
       broadcastRoomInfo(userRoom);
 
       if (room.nextRoundTimeout) clearTimeout(room.nextRoundTimeout);
       room.nextRoundTimeout = setTimeout(() => {
-        if (rooms[userRoom] && rooms[userRoom].players.length >= 2) {
-          resolveNextDrawer(userRoom);
-          startWordSelectionPhase(userRoom);
-        }
-      }, 6500);
+        proceedToNextRound(userRoom);
+      }, (autoNextSeconds + 0.5) * 1000);
     } else {
       io.to(drawChannel(userRoom)).emit('chat_message', {
         sender: userName,

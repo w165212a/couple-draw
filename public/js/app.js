@@ -69,8 +69,14 @@ const closeWordModalBtn = document.getElementById('closeWordModalBtn');
 const submitWordBtn = document.getElementById('submitWordBtn');
 
 const victoryModal = document.getElementById('victoryModal');
+const victoryHeaderIcon = document.getElementById('victoryHeaderIcon');
+const victoryHeaderTitle = document.getElementById('victoryHeaderTitle');
+const roundResultWordBanner = document.getElementById('roundResultWordBanner');
+const roundResultWordText = document.getElementById('roundResultWordText');
 const polaroidImage = document.getElementById('polaroidImage');
+const polaroidTip = document.getElementById('polaroidTip');
 const nextRoundTimer = document.getElementById('nextRoundTimer');
+const startNextRoundBtn = document.getElementById('startNextRoundBtn');
 const chooseDrawerBtn = document.getElementById('chooseDrawerBtn');
 const chooseGuesserBtn = document.getElementById('chooseGuesserBtn');
 const myChoiceStatus = document.getElementById('myChoiceStatus');
@@ -548,6 +554,18 @@ function resetRoleChoiceUI() {
   chooseDrawerBtn.classList.remove('active');
   chooseGuesserBtn.classList.remove('active');
   myChoiceStatus.innerText = '（双方未选或冲突时自动轮流互换）';
+  if (startNextRoundBtn) {
+    startNextRoundBtn.disabled = false;
+    startNextRoundBtn.textContent = '▶️ 开始下一局 // NEXT ROUND →';
+  }
+}
+
+if (startNextRoundBtn) {
+  startNextRoundBtn.addEventListener('click', () => {
+    startNextRoundBtn.disabled = true;
+    startNextRoundBtn.textContent = '⏳ 正在开启下一局...';
+    socket.emit('start_next_round');
+  });
 }
 
 closeVictoryBtn.addEventListener('click', () => {
@@ -746,17 +764,29 @@ clearGalleryBtn.addEventListener('click', () => {
   }
 });
 
-// 9. 生成拍立得画作回忆卡
-function generatePolaroidMemoryCard(word, hint1, hint2, drawer, drawerAvatar, guesser, guesserAvatar, seconds) {
+// 9. 生成本局结算拍立得画作卡（同时支持猜中胜利与超时未猜中，绝不复用上一局旧图）
+function renderRoundResultCard({
+  isWin,
+  word,
+  hint1,
+  hint2,
+  drawer,
+  drawerAvatar,
+  guesser,
+  guesserAvatar,
+  seconds,
+  autoNextSeconds = 10,
+  skipSaveGallery = false
+}) {
   const card = document.createElement('canvas');
   card.width = 640;
   card.height = 840;
   const c = card.getContext('2d');
 
-  c.fillStyle = '#FFFDF9';
+  c.fillStyle = isWin ? '#FFFDF9' : '#F8FAFC';
   c.fillRect(0, 0, card.width, card.height);
 
-  c.strokeStyle = '#EADECF';
+  c.strokeStyle = isWin ? '#EADECF' : '#CBD5E1';
   c.lineWidth = 4;
   c.strokeRect(4, 4, card.width - 8, card.height - 8);
 
@@ -764,11 +794,11 @@ function generatePolaroidMemoryCard(word, hint1, hint2, drawer, drawerAvatar, gu
   const photoSize = 560;
   c.fillStyle = '#FFFFFF';
   c.fillRect(margin, margin, photoSize, photoSize);
-  c.strokeStyle = '#F0E5D8';
+  c.strokeStyle = isWin ? '#F0E5D8' : '#CBD5E1';
   c.lineWidth = 2;
   c.strokeRect(margin, margin, photoSize, photoSize);
 
-  // 按画板真实宽高比等比居中绘制，防止异形屏保存变形
+  // 按画板真实宽高比等比居中绘制本局实时画作，防止异形屏保存变形
   if (canvas.width > 0 && canvas.height > 0) {
     const scale = Math.min(photoSize / canvas.width, photoSize / canvas.height);
     const drawW = canvas.width * scale;
@@ -778,54 +808,74 @@ function generatePolaroidMemoryCard(word, hint1, hint2, drawer, drawerAvatar, gu
     c.drawImage(canvas, drawX, drawY, drawW, drawH);
   }
 
-  c.fillStyle = '#2D3436';
+  c.fillStyle = '#111317';
   c.font = 'bold 36px -apple-system, sans-serif';
-  c.fillText(`“${word}”`, margin, photoSize + margin + 55);
+  c.fillText(`“${word || ''}”`, margin, photoSize + margin + 55);
 
-  c.fillStyle = '#FF6B81';
+  c.fillStyle = isWin ? '#FF6B81' : '#EA580C';
   c.font = 'bold 18px -apple-system, sans-serif';
-  const hintSummary = hint1 ? `💡 线索：${hint1} · ${hint2 || ''}` : '💡 甜蜜默契考验';
+  const hintSummary = hint1 ? `💡 线索：${hint1}${hint2 ? ' · ' + hint2 : ''}` : (isWin ? '💡 甜蜜默契考验' : '⏰ 差一点点就猜到啦');
   c.fillText(hintSummary, margin, photoSize + margin + 95);
 
-  c.fillStyle = '#636E72';
+  c.fillStyle = '#525B68';
   c.font = '22px -apple-system, sans-serif';
-  c.fillText(`🎨 画手: ${drawerAvatar} ${drawer}  |  💡 猜中: ${guesserAvatar} ${guesser}`, margin, photoSize + margin + 135);
+  const subInfo = isWin
+    ? `🎨 画手: ${drawerAvatar || '🎨'} ${drawer || '画手'}  |  💡 猜中: ${guesserAvatar || '💡'} ${guesser || '猜题人'}`
+    : `🎨 画手: ${drawerAvatar || '🎨'} ${drawer || '画手'}  |  ⏰ 本局时间到未猜中`;
+  c.fillText(subInfo, margin, photoSize + margin + 135);
 
   const now = new Date();
   const dateStr = `${now.getFullYear()}.${now.getMonth() + 1}.${now.getDate()}`;
   c.font = '18px -apple-system, sans-serif';
-  c.fillStyle = '#B2BEC3';
-  c.fillText(`⏱️ 耗时 ${seconds}秒 · ${dateStr}`, margin, photoSize + margin + 170);
+  c.fillStyle = '#8B95A5';
+  c.fillText(
+    isWin ? `⏱️ 耗时 ${seconds || 1}秒 · ${dateStr}` : `⏰ 本局答案揭晓 · ${dateStr}`,
+    margin,
+    photoSize + margin + 170
+  );
 
   c.save();
   c.translate(card.width - margin - 150, card.height - margin - 45);
   c.rotate(-0.06);
-  c.strokeStyle = '#FF6B81';
+  c.strokeStyle = isWin ? '#FF6B81' : '#F97316';
   c.lineWidth = 2;
   c.strokeRect(0, 0, 160, 42);
-  c.fillStyle = '#FF6B81';
+  c.fillStyle = isWin ? '#FF6B81' : '#EA580C';
   c.font = 'bold 16px -apple-system, sans-serif';
-  c.fillText('💕 默契猜画印章 💕', 10, 26);
+  c.fillText(isWin ? '💕 默契猜画印章 💕' : '⏰ 答案揭晓留念', isWin ? 10 : 18, 26);
   c.restore();
 
-  const dataUrl = card.toDataURL('image/jpeg', 0.78);
+  const dataUrl = card.toDataURL('image/jpeg', 0.8);
   polaroidImage.src = dataUrl;
 
-  saveCardToGallery(dataUrl, word, dateStr, drawer, guesser);
+  if (victoryHeaderIcon) victoryHeaderIcon.innerText = isWin ? '💖' : '⏰';
+  if (victoryHeaderTitle) victoryHeaderTitle.innerText = isWin ? '心有灵犀！猜中啦！' : '时间到！遗憾未猜中~';
+  if (roundResultWordText) roundResultWordText.innerText = `【${word || '--'}】`;
+  if (roundResultWordBanner) roundResultWordBanner.classList.toggle('is-timeout', !isWin);
+  if (polaroidTip) {
+    polaroidTip.innerText = isWin
+      ? '📱 手机端长按上方图片即可保存到相册'
+      : '🎨 这是本局画作与答案，选好下局角色即可点按钮开下一局~';
+  }
+
+  if (isWin && !skipSaveGallery) {
+    saveCardToGallery(dataUrl, word, dateStr, drawer, guesser);
+  }
 
   resetRoleChoiceUI();
   victoryModal.style.display = 'flex';
 
-  let remaining = 6;
-  nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span> 秒后开始...`;
+  let remaining = Math.max(3, Number(autoNextSeconds) || 10);
+  nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span> 秒后自动开始（也可点击上方按钮立即开始）`;
   if (countdownInterval) clearInterval(countdownInterval);
   countdownInterval = setInterval(() => {
     remaining--;
     if (remaining > 0) {
-      nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span> 秒后开始...`;
+      nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span> 秒后自动开始（也可点击上方按钮立即开始）`;
     } else {
       clearInterval(countdownInterval);
-      victoryModal.style.display = 'none';
+      countdownInterval = null;
+      nextRoundTimer.innerHTML = `正在开启下一局...（如未跳转请点击上方按钮）`;
     }
   }, 1000);
 }
@@ -970,7 +1020,7 @@ socket.on('rejoin_round', (data) => {
 });
 
 socket.on('pick_word_turn', ({ candidates, duration }) => {
-  guesserWaitingModal.style.display = 'none';
+  closeRoundModals();
   wordSelectModal.style.display = 'flex';
   if (customTopicBox) customTopicBox.style.display = 'none';
   if (customTopicInput) customTopicInput.value = '';
@@ -981,7 +1031,7 @@ socket.on('pick_word_turn', ({ candidates, duration }) => {
 });
 
 socket.on('guesser_waiting_pick', ({ drawerName, drawerAvatar, duration }) => {
-  wordSelectModal.style.display = 'none';
+  closeRoundModals();
   guesserWaitingModal.style.display = 'flex';
   pauseBtn.style.display = 'none';
   waitingDrawerAvatar.innerText = drawerAvatar || '🎨';
@@ -1108,36 +1158,38 @@ socket.on('round_win', (data) => {
   if (data.petRewardCoins) {
     showToast(`🦴 已为小比熊赚取 +${data.petRewardCoins} 骨头币！`);
   }
-  generatePolaroidMemoryCard(
-    data.word, 
-    data.hint1,
-    data.hint2,
-    data.drawerName, 
-    data.drawerAvatar || '🎨', 
-    data.guesserName, 
-    data.guesserAvatar || '💡', 
-    data.elapsedSeconds
-  );
+  renderRoundResultCard({
+    isWin: true,
+    word: data.word,
+    hint1: data.hint1,
+    hint2: data.hint2,
+    drawer: data.drawerName,
+    drawerAvatar: data.drawerAvatar || '🎨',
+    guesser: data.guesserName,
+    guesserAvatar: data.guesserAvatar || '💡',
+    seconds: data.elapsedSeconds,
+    autoNextSeconds: data.autoNextSeconds || 10,
+    skipSaveGallery: !!data.skipSaveGallery
+  });
 });
 
 socket.on('round_timeout', (data) => {
   pauseBtn.style.display = 'none';
   addChatMessage('系统', `⏰ 时间到啦！正确答案是【${data.word}】`, false);
-  showToast(`⏰ 时间到！答案是【${data.word}】`);
-  resetRoleChoiceUI();
-  victoryModal.style.display = 'flex';
-  let remaining = 6;
-  nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span> 秒后开始...`;
-  if (countdownInterval) clearInterval(countdownInterval);
-  countdownInterval = setInterval(() => {
-    remaining--;
-    if (remaining > 0) {
-      nextRoundTimer.innerHTML = `下一局将在 <span>${remaining}</span> 秒后开始...`;
-    } else {
-      clearInterval(countdownInterval);
-      victoryModal.style.display = 'none';
-    }
-  }, 1000);
+  showToast(`⏰ 时间到！本局答案是【${data.word}】`);
+  renderRoundResultCard({
+    isWin: false,
+    word: data.word,
+    hint1: data.hint1,
+    hint2: data.hint2,
+    drawer: data.drawerName || '画手',
+    drawerAvatar: data.drawerAvatar || '🎨',
+    guesser: data.guesserName || '猜题人',
+    guesserAvatar: data.guesserAvatar || '🤔',
+    seconds: 90,
+    autoNextSeconds: data.autoNextSeconds || 10,
+    skipSaveGallery: true
+  });
 });
 
 socket.on('chat_message', ({ sender, avatar, text, isGuesser }) => {
