@@ -33,35 +33,36 @@
     { id: 5, x: 982, y: 482, r: POCKET_R, isSide: false }
   ];
 
-  // 袋口圆角护库柱（防止球擦边进入袋口时穿库或卡死）
+  // 精确库边线段 + 袋口导槽斜壁（r = 6 胶囊，与直库面 MIN_X=28, MAX_X=972, MIN_Y=28, MAX_Y=472 完美相切）
   const JAW_R = 6;
-  const JAW_POSTS = [
-    // 左上角袋口
-    { x: 64, y: 22, r: JAW_R },
-    { x: 22, y: 64, r: JAW_R },
-    // 上中袋口
-    { x: 472, y: 20, r: JAW_R },
-    { x: 528, y: 20, r: JAW_R },
-    // 右上角袋口
-    { x: 936, y: 22, r: JAW_R },
-    { x: 978, y: 64, r: JAW_R },
-    // 左下角袋口
-    { x: 64, y: 478, r: JAW_R },
-    { x: 22, y: 436, r: JAW_R },
-    // 下中袋口
-    { x: 472, y: 480, r: JAW_R },
-    { x: 528, y: 480, r: JAW_R },
-    // 右下角袋口
-    { x: 936, y: 478, r: JAW_R },
-    { x: 978, y: 436, r: JAW_R }
+  const CUSHION_SEGMENTS = [
+    // 6 条主直库（中心线向库内后退 JAW_R=6，使有效反弹界与 MIN_X/MAX_X/MIN_Y/MAX_Y 完全重合）
+    { x1: 64, y1: 22, x2: 472, y2: 22, r: JAW_R },   // 上左
+    { x1: 528, y1: 22, x2: 936, y2: 22, r: JAW_R },  // 上右
+    { x1: 64, y1: 478, x2: 472, y2: 478, r: JAW_R }, // 下左
+    { x1: 528, y1: 478, x2: 936, y2: 478, r: JAW_R },// 下右
+    { x1: 22, y1: 64, x2: 22, y2: 436, r: JAW_R },   // 左库
+    { x1: 978, y1: 64, x2: 978, y2: 436, r: JAW_R }, // 右库
+    // 12 条袋口导槽斜壁（引导擦边球滑入袋口或真实弹袋角）
+    { x1: 64, y1: 22, x2: 42, y2: 0, r: JAW_R },
+    { x1: 22, y1: 64, x2: 0, y2: 42, r: JAW_R },
+    { x1: 472, y1: 22, x2: 478, y2: 0, r: JAW_R },
+    { x1: 528, y1: 22, x2: 522, y2: 0, r: JAW_R },
+    { x1: 936, y1: 22, x2: 958, y2: 0, r: JAW_R },
+    { x1: 978, y1: 64, x2: 1000, y2: 42, r: JAW_R },
+    { x1: 64, y1: 478, x2: 42, y2: 500, r: JAW_R },
+    { x1: 22, y1: 436, x2: 0, y2: 458, r: JAW_R },
+    { x1: 472, y1: 478, x2: 478, y2: 500, r: JAW_R },
+    { x1: 528, y1: 478, x2: 522, y2: 500, r: JAW_R },
+    { x1: 936, y1: 478, x2: 958, y2: 500, r: JAW_R },
+    { x1: 978, y1: 436, x2: 1000, y2: 458, r: JAW_R }
   ];
 
-  const FIXED_DT = 1 / 120;
+  const FIXED_DT = 1 / 160;
   const MAX_SPEED = 1480;
-  const STOP_SPEED = 4;
-  const RESTITUTION_BALL = 0.96;
-  const RESTITUTION_RAIL = 0.84;
-  const MAX_SIM_STEPS = 2400; // 最长模拟 20s
+  const STOP_SPEED = 3.2;
+  const RESTITUTION_BALL = 0.965;
+  const MAX_SIM_STEPS = 3200; // 最长模拟 20s
 
   // 球颜色映射（1~7 全色，8 黑八，9~15 花色）
   const BALL_COLORS = {
@@ -156,18 +157,6 @@
     return balls;
   }
 
-  function isInCornerCutoutX(x) {
-    return x < 62 || x > TABLE_W - 62;
-  }
-
-  function isInCornerCutoutY(y) {
-    return y < 62 || y > TABLE_H - 62;
-  }
-
-  function isInSideCutoutX(x) {
-    return Math.abs(x - 500) < 26;
-  }
-
   // 检查指定坐标是否适合安全放置母球
   function isCuePositionSafe(balls, x, y, breakOnly) {
     const maxAllowedX = breakOnly ? KITCHEN_X : (MAX_X - BALL_R);
@@ -228,12 +217,65 @@
     return { x: 230, y: 250 };
   }
 
-  // 单步物理积分（1/120 秒固定步长，供服务端模拟和客户端 60fps 渲染共用）
+  // 单个球与库边胶囊线段的弹性碰撞（动态橡胶恢复系数 + 高切向保留 + 真实方向侧旋）
+  function collideBallWithSegment(b, seg, spinState) {
+    const abx = seg.x2 - seg.x1;
+    const aby = seg.y2 - seg.y1;
+    const lenSq = abx * abx + aby * aby;
+    const t = lenSq > 1e-8 ? clamp(((b.x - seg.x1) * abx + (b.y - seg.y1) * aby) / lenSq, 0, 1) : 0;
+    const cx = seg.x1 + abx * t;
+    const cy = seg.y1 + aby * t;
+
+    const dx = b.x - cx;
+    const dy = b.y - cy;
+    const minDist = BALL_R + seg.r;
+    const distSq = dx * dx + dy * dy;
+    if (distSq >= minDist * minDist || distSq < 1e-10) return null;
+
+    const dist = Math.sqrt(distSq);
+    const nx = dx / dist;
+    const ny = dy / dist;
+
+    // 推出至库边表面
+    b.x = cx + nx * minDist;
+    b.y = cy + ny * minDist;
+
+    const vn = b.vx * nx + b.vy * ny;
+    if (vn >= 0) return null;
+
+    const absVn = -vn;
+    // 动态橡胶弹性：轻中杆 ~0.90 弹性极佳，大力猛撞保持 0.84 以上真实回弹
+    const e = clamp(0.90 - absVn / 6500, 0.84, 0.90);
+    // 沿库边右手法线切向（从击球方向看：+spinX 始终向右侧偏移，-spinX 向左侧偏移）
+    const tx = ny;
+    const ty = -nx;
+    const vt = b.vx * tx + b.vy * ty;
+
+    const newVn = absVn * e;
+    let newVt = vt * 0.985;
+    if (spinState && b.id === 0 && Math.abs(spinState.spinX || 0) > 0.05 && absVn > 25) {
+      newVt += spinState.spinX * Math.min(260, absVn * 0.42);
+      spinState.spinX *= 0.45;
+    }
+
+    b.vx = nx * newVn + tx * newVt;
+    b.vy = ny * newVn + ty * newVt;
+
+    return {
+      type: 'rail',
+      ballId: b.id,
+      x: cx + nx * seg.r,
+      y: cy + ny * seg.r,
+      strength: Math.min(1, absVn / 900)
+    };
+  }
+
+  // 单步物理积分（1/160 秒固定步长，供服务端模拟和客户端实时渲染共用）
   function stepPhysics(balls, spinState) {
     const events = [];
     const activeCount = balls.length;
 
-    // 1. 位置积分 + 滚动阻尼
+    // 1. 位置积分 + 自然台呢滚动阻尼
     for (let i = 0; i < activeCount; i++) {
       const b = balls[i];
       if (b.pocketed) continue;
@@ -243,8 +285,7 @@
 
       const speed = Math.hypot(b.vx, b.vy);
       if (speed > 0) {
-        // 混合线性滚动摩擦与空气微阻：低速干脆停球，高速长滑翔有质感
-        const decel = (118 + speed * 0.42) * FIXED_DT;
+        const decel = (66 + speed * 0.22) * FIXED_DT;
         const nextSpeed = speed - decel;
         if (nextSpeed <= STOP_SPEED) {
           b.vx = 0;
@@ -257,7 +298,7 @@
       }
     }
 
-    // 2. 落袋检测（先于墙壁反弹，让球顺利进入袋口）
+    // 2. 落袋检测（先于库边反弹，让球顺畅滚入袋中）
     for (let i = 0; i < activeCount; i++) {
       const b = balls[i];
       if (b.pocketed) continue;
@@ -279,73 +320,20 @@
       }
     }
 
-    // 3. 库边与袋口护柱碰撞
+    // 3. 精确 2D 库边线段 + 袋口斜壁弹性碰撞
     for (let i = 0; i < activeCount; i++) {
       const b = balls[i];
       if (b.pocketed) continue;
 
-      let hitRail = false;
-      let railImpact = 0;
-
-      // 护柱小圆碰撞
-      for (let j = 0; j < JAW_POSTS.length; j++) {
-        const post = JAW_POSTS[j];
-        const dx = b.x - post.x;
-        const dy = b.y - post.y;
-        const minDist = BALL_R + post.r;
-        const distSq = dx * dx + dy * dy;
-        if (distSq < minDist * minDist && distSq > 1e-8) {
-          const dist = Math.sqrt(distSq);
-          const nx = dx / dist;
-          const ny = dy / dist;
-          b.x = post.x + nx * minDist;
-          b.y = post.y + ny * minDist;
-          const vn = b.vx * nx + b.vy * ny;
-          if (vn < 0) {
-            b.vx -= (1 + RESTITUTION_RAIL) * vn * nx;
-            b.vy -= (1 + RESTITUTION_RAIL) * vn * ny;
-            hitRail = true;
-            railImpact = Math.max(railImpact, Math.abs(vn));
-          }
+      let bestRailEv = null;
+      for (let s = 0; s < CUSHION_SEGMENTS.length; s++) {
+        const ev = collideBallWithSegment(b, CUSHION_SEGMENTS[s], spinState);
+        if (ev && (!bestRailEv || ev.strength > bestRailEv.strength)) {
+          bestRailEv = ev;
         }
       }
-
-      // 左右直库（避开上下角袋切口）
-      if (!isInCornerCutoutY(b.y)) {
-        if (b.x - BALL_R < MIN_X) {
-          b.x = MIN_X + BALL_R;
-          if (b.vx < 0) {
-            railImpact = Math.max(railImpact, Math.abs(b.vx));
-            b.vx = -b.vx * RESTITUTION_RAIL;
-            hitRail = true;
-          }
-        } else if (b.x + BALL_R > MAX_X) {
-          b.x = MAX_X - BALL_R;
-          if (b.vx > 0) {
-            railImpact = Math.max(railImpact, Math.abs(b.vx));
-            b.vx = -b.vx * RESTITUTION_RAIL;
-            hitRail = true;
-          }
-        }
-      }
-
-      // 上下直库（避开角袋切口与中袋切口）
-      if (!isInCornerCutoutX(b.x) && !isInSideCutoutX(b.x)) {
-        if (b.y - BALL_R < MIN_Y) {
-          b.y = MIN_Y + BALL_R;
-          if (b.vy < 0) {
-            railImpact = Math.max(railImpact, Math.abs(b.vy));
-            b.vy = -b.vy * RESTITUTION_RAIL;
-            hitRail = true;
-          }
-        } else if (b.y + BALL_R > MAX_Y) {
-          b.y = MAX_Y - BALL_R;
-          if (b.vy > 0) {
-            railImpact = Math.max(railImpact, Math.abs(b.vy));
-            b.vy = -b.vy * RESTITUTION_RAIL;
-            hitRail = true;
-          }
-        }
+      if (bestRailEv) {
+        events.push(bestRailEv);
       }
 
       // 极端速度防出界兜底（若落在袋口外圈直接判落袋，否则钳回边界）
@@ -369,20 +357,6 @@
           b.x = clamp(b.x, MIN_X + BALL_R, MAX_X - BALL_R);
           b.y = clamp(b.y, MIN_Y + BALL_R, MAX_Y - BALL_R);
         }
-      }
-
-      if (hitRail) {
-        // 首次碰库时叠加微弱侧旋效应
-        if (spinState && b.id === 0 && Math.abs(spinState.spinX || 0) > 0.05) {
-          const speed = Math.hypot(b.vx, b.vy);
-          if (speed > 40) {
-            const ang = Math.atan2(b.vy, b.vx) + spinState.spinX * 0.14;
-            b.vx = Math.cos(ang) * speed;
-            b.vy = Math.sin(ang) * speed;
-            spinState.spinX *= 0.45;
-          }
-        }
-        events.push({ type: 'rail', ballId: b.id, strength: Math.min(1, railImpact / 900) });
       }
     }
 
@@ -953,7 +927,7 @@
     POCKET_R,
     SIDE_POCKET_R,
     POCKETS,
-    JAW_POSTS,
+    CUSHION_SEGMENTS,
     FIXED_DT,
     MAX_SPEED,
     BALL_COLORS,

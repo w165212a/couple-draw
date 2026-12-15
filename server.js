@@ -1111,7 +1111,8 @@ function executePoolShot(roomId, seatIndex, rawShot) {
   }, sim);
 
   const animScale = Math.max(0.08, Number(process.env.POOL_ANIM_SCALE) || 1);
-  const rawAnimMs = Math.max(650, Math.min(6500, Math.round(sim.steps * (1000 / 120) + 420)));
+  const stepMs = 1000 * poolEngine.FIXED_DT;
+  const rawAnimMs = Math.max(240, Math.min(12000, Math.round(sim.steps * stepMs + 90)));
   const animMs = Math.round(rawAnimMs * animScale);
 
   room.status = 'animating';
@@ -1206,7 +1207,7 @@ function schedulePoolAITurn(roomId) {
   if (!seat || !seat.isAI) return;
 
   if (room.aiTimer) clearTimeout(room.aiTimer);
-  const thinkDelay = Math.max(250, Math.round(920 * (Number(process.env.POOL_ANIM_SCALE) || 1)));
+  const thinkDelay = Math.max(200, Math.round(650 * (Number(process.env.POOL_ANIM_SCALE) || 1)));
   room.aiTimer = setTimeout(() => {
     const cur = poolRooms[roomId];
     if (!cur || cur.status !== 'playing') return;

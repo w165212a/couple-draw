@@ -88,12 +88,16 @@ let poolState = null;
 let localBalls = PE.createInitialBalls();
 let animBalls = null;
 let animSpinState = null;
+let pendingFinalBalls = null;
 let isAnimating = false;
+let shotInFlight = false;
+let lastTurnKey = '';
 let animAccumulator = 0;
 let lastFrameTime = 0;
 let animStartTs = 0;
 let animExpectedMs = 0;
 let particles = [];
+let railPulses = [];
 
 let aimAngle = 0;
 let aimPower = 0;
@@ -163,17 +167,33 @@ const PoolAudio = (() => {
     const ac = ensureCtx();
     if (!ac) return;
     const now = ac.currentTime;
-    const osc = ac.createOscillator();
-    const gain = ac.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(160 + strength * 80, now);
-    osc.frequency.exponentialRampToValueAtTime(60, now + 0.065);
-    gain.gain.setValueAtTime(Math.max(0.04, strength * 0.22), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-    osc.connect(gain);
-    gain.connect(ac.destination);
-    osc.start(now);
-    osc.stop(now + 0.075);
+    const vol = Math.max(0.05, Math.min(0.32, strength * 0.3));
+
+    // 低频橡胶弹库闷响
+    const oscLow = ac.createOscillator();
+    const gainLow = ac.createGain();
+    oscLow.type = 'sine';
+    oscLow.frequency.setValueAtTime(145 + strength * 75, now);
+    oscLow.frequency.exponentialRampToValueAtTime(52, now + 0.085);
+    gainLow.gain.setValueAtTime(vol, now);
+    gainLow.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    oscLow.connect(gainLow);
+    gainLow.connect(ac.destination);
+    oscLow.start(now);
+    oscLow.stop(now + 0.095);
+
+    // 中频库边木框弹性共鸣
+    const oscMid = ac.createOscillator();
+    const gainMid = ac.createGain();
+    oscMid.type = 'triangle';
+    oscMid.frequency.setValueAtTime(360 + strength * 140, now);
+    oscMid.frequency.exponentialRampToValueAtTime(150, now + 0.045);
+    gainMid.gain.setValueAtTime(vol * 0.45, now);
+    gainMid.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    oscMid.connect(gainMid);
+    gainMid.connect(ac.destination);
+    oscMid.start(now);
+    oscMid.stop(now + 0.055);
   }
 
   function playPocket() {
@@ -366,6 +386,7 @@ function isMyTurn() {
     poolState &&
     poolState.status === 'playing' &&
     !isAnimating &&
+    !shotInFlight &&
     poolState.currentTurnId === poolState.myId
   );
 }
@@ -591,6 +612,8 @@ function bindUIEvents() {
     updatePowerUI(0);
 
     if (shotPower >= 0.06 && isMyTurn()) {
+      shotInFlight = true;
+      renderNoticeAndControls(poolState);
       socket.emit('pool_shoot', {
         angle: aimAngle,
         power: shotPower,
@@ -625,19 +648,56 @@ function bindUIEvents() {
   });
 }
 
+function suggestDefaultAimAngle(balls, state) {
+  const cue = (balls || []).find(b => b.id === 0);
+  if (!cue || cue.pocketed || !state || !Array.isArray(state.seats)) return;
+  const me = state.seats.find(s => s.id === state.myId);
+  const myGroup = me ? me.group : null;
+  let candidates = [];
+  if (!myGroup) {
+    candidates = balls.filter(b => !b.pocketed && b.id !== 0 && b.id !== 8);
+  } else {
+    const own = balls.filter(b => !b.pocketed && PE.getBallGroup(b.id) === myGroup);
+    candidates = own.length > 0 ? own : balls.filter(b => !b.pocketed && b.id === 8);
+  }
+  if (candidates.length === 0) return;
+  let nearest = candidates[0];
+  let bestD = Infinity;
+  for (let i = 0; i < candidates.length; i++) {
+    const d = Math.hypot(candidates[i].x - cue.x, candidates[i].y - cue.y);
+    if (d < bestD) { bestD = d; nearest = candidates[i]; }
+  }
+  aimAngle = Math.atan2(nearest.y - cue.y, nearest.x - cue.x);
+}
+
 // ==================== Socket 事件接收 ====================
 socket.on('pool_state', (state) => {
   poolState = state;
   remoteAim = null;
+  shotInFlight = false;
 
-  // 服务端仅在动画计时器完结后才广播 status !== 'animating' 的权威状态，收到即可安全收尾本地残留动画
+  // 服务端在动画完成后才下发 status !== 'animating' 的权威状态，立即平滑收尾交接回合
   if (isAnimating && state.status !== 'animating') {
     isAnimating = false;
     animBalls = null;
   }
+  pendingFinalBalls = null;
 
   if (!isAnimating && Array.isArray(state.balls) && state.balls.length === 16) {
     localBalls = PE.cloneBalls(state.balls);
+  }
+
+  // 当轮到我的新回合到来时，自动将球杆温和指向最近的可打目标球
+  const turnKey = `${state.status}:${state.currentTurnId}:${state.balls ? state.balls.map(b => b.x).join(',') : ''}`;
+  if (state.status === 'playing' && state.currentTurnId === state.myId && turnKey !== lastTurnKey) {
+    lastTurnKey = turnKey;
+    if (!state.isBreakShot) {
+      suggestDefaultAimAngle(localBalls, state);
+    } else {
+      aimAngle = 0;
+    }
+  } else if (state.status !== 'playing') {
+    lastTurnKey = '';
   }
 
   renderDashboard(state);
@@ -654,15 +714,18 @@ socket.on('pool_aim_sync', (data) => {
 socket.on('pool_shot_played', (payload) => {
   if (!payload || !Array.isArray(payload.startBalls)) return;
   remoteAim = null;
+  shotInFlight = false;
   updatePowerUI(0);
+  if (poolState) poolState.status = 'animating';
 
   animBalls = PE.cloneBalls(payload.startBalls);
+  pendingFinalBalls = Array.isArray(payload.finalBalls) ? PE.cloneBalls(payload.finalBalls) : null;
   PE.applyShotVelocity(animBalls, payload.shot);
   animSpinState = PE.createSpinState(payload.shot);
   animAccumulator = 0;
   lastFrameTime = performance.now();
   animStartTs = lastFrameTime;
-  animExpectedMs = Math.max(300, Number(payload.estimatedDurationMs) || 1200);
+  animExpectedMs = Math.max(240, Number(payload.estimatedDurationMs) || 1200);
   isAnimating = true;
 
   PoolAudio.playCueStrike(payload.shot ? payload.shot.power : 0.6);
@@ -890,17 +953,27 @@ function spawnParticles(x, y, color, count = 8) {
   }
 }
 
+function spawnRailPulse(x, y, strength = 0.5) {
+  railPulses.push({
+    x,
+    y,
+    radius: 5,
+    maxRadius: 20 + strength * 18,
+    life: 1
+  });
+}
+
 function mainRenderLoop(now) {
   const dt = lastFrameTime ? Math.min(0.05, (now - lastFrameTime) / 1000) : 0.016;
   lastFrameTime = now;
 
   if (isAnimating && animBalls) {
-    // 若已接近服务端预计动画结束时间，适当加速步进，防止浏览器降频导致球杆迟迟不出现
+    // 严格按 1x 真实流速步进，仅当切后台超期才加速收尾，彻底杜绝闪跳与回放感
     const elapsedAnim = now - animStartTs;
-    const speedUp = (poolState && poolState.status !== 'animating') || elapsedAnim > animExpectedMs * 0.85 ? 4 : 1;
+    const speedUp = elapsedAnim > animExpectedMs + 350 ? 3 : 1;
     animAccumulator += dt * speedUp;
     let stepsThisFrame = 0;
-    const maxSteps = speedUp > 1 ? 32 : 10;
+    const maxSteps = speedUp > 1 ? 36 : 24;
     while (animAccumulator >= PE.FIXED_DT && stepsThisFrame < maxSteps) {
       const events = PE.stepPhysics(animBalls, animSpinState);
       animAccumulator -= PE.FIXED_DT;
@@ -911,8 +984,11 @@ function mainRenderLoop(now) {
         if (ev.type === 'ball' && ev.strength > 0.08) {
           PoolAudio.playBallHit(ev.strength);
           if (ev.strength > 0.35) spawnParticles(ev.x, ev.y, '#38bdf8', 5);
-        } else if (ev.type === 'rail' && ev.strength > 0.12) {
+        } else if (ev.type === 'rail' && ev.strength > 0.1) {
           PoolAudio.playRailHit(ev.strength);
+          if (typeof ev.x === 'number' && typeof ev.y === 'number') {
+            spawnRailPulse(ev.x, ev.y, ev.strength);
+          }
         } else if (ev.type === 'pocket') {
           PoolAudio.playPocket();
           spawnParticles(ev.x, ev.y, ev.ballId === 0 ? '#ef4444' : '#20df9e', 12);
@@ -921,11 +997,8 @@ function mainRenderLoop(now) {
 
       if (!PE.hasMovingBalls(animBalls)) {
         isAnimating = false;
-        if (poolState && Array.isArray(poolState.balls) && poolState.balls.length === 16) {
-          localBalls = PE.cloneBalls(poolState.balls);
-        } else {
-          localBalls = PE.cloneBalls(animBalls);
-        }
+        // 停球瞬间使用随 pool_shot_played 下发的权威 finalBalls，绝不退回开杆前旧状态
+        localBalls = pendingFinalBalls ? PE.cloneBalls(pendingFinalBalls) : PE.cloneBalls(animBalls);
         animBalls = null;
         break;
       }
@@ -939,6 +1012,14 @@ function mainRenderLoop(now) {
     p.y += p.vy * dt;
     p.life -= dt * 2.4;
     if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // 更新库边弹性波纹
+  for (let i = railPulses.length - 1; i >= 0; i--) {
+    const rp = railPulses[i];
+    rp.radius += (rp.maxRadius - rp.radius) * Math.min(1, dt * 14);
+    rp.life -= dt * 3.2;
+    if (rp.life <= 0) railPulses.splice(i, 1);
   }
 
   drawPoolScene(isAnimating && animBalls ? animBalls : localBalls);
@@ -1104,7 +1185,18 @@ function drawPoolScene(balls) {
     drawCueStick(cue.x, cue.y, remoteAim.angle, remoteAim.power || 0, false);
   }
 
-  // 8. 撞击与进袋霓虹粒子
+  // 8. 撞击、进袋粒子与库边弹性光波
+  railPulses.forEach(rp => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, rp.life * 0.85);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  });
+
   particles.forEach(p => {
     ctx.save();
     ctx.globalAlpha = Math.max(0, p.life);
