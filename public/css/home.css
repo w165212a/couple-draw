@@ -260,34 +260,20 @@ body {
   background-repeat: no-repeat;
 }
 
-/* 核心 2x2 撞色微模块网格 */
+/* 核心 2x3 撞色微模块网格 */
 .bento-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px;
+  grid-auto-rows: 1fr;
+  gap: 10px;
   position: relative;
-}
-
-/* 网格中心十字准星 */
-.bento-grid::after {
-  content: "+";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  font-family: "SF Mono", Menlo, monospace;
-  font-size: 16px;
-  font-weight: 700;
-  color: #64748b;
-  pointer-events: none;
-  z-index: 5;
 }
 
 .mod-card {
   position: relative;
   border-radius: 18px;
-  padding: 12px 11px 10px 15px;
-  min-height: clamp(138px, 19dvh, 168px);
+  padding: 11px 10px 10px 14px;
+  min-height: clamp(134px, 18.2dvh, 158px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -373,6 +359,19 @@ body {
   color: #111317;
 }
 
+.mod-purple {
+  background: linear-gradient(155deg, #5b45ff 0%, #2b238c 100%);
+  color: #ffffff;
+}
+
+.mod-obsidian {
+  background: linear-gradient(155deg, #242731 0%, #101218 100%);
+  color: #ffffff;
+}
+
+.mod-purple .mod-num { color: #38bdf8; }
+.mod-obsidian .mod-num { color: var(--accent-lime); }
+
 .mod-head {
   position: relative;
   z-index: 3;
@@ -412,7 +411,7 @@ body {
   align-items: center;
   justify-content: space-between;
   flex: 1;
-  min-height: 76px;
+  min-height: 66px;
   z-index: 3;
 }
 
@@ -437,12 +436,12 @@ body {
 }
 
 .mod-3d-icon {
-  width: clamp(74px, 21vw, 90px);
-  height: clamp(74px, 21vw, 90px);
+  width: clamp(66px, 18vw, 80px);
+  height: clamp(66px, 18vw, 80px);
   object-fit: contain;
   margin-left: auto;
   margin-right: 2px;
-  margin-bottom: -8px;
+  margin-bottom: -6px;
   filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.28));
   user-select: none;
   pointer-events: none;
@@ -450,8 +449,8 @@ body {
 }
 
 .mod-3d-pet {
-  width: clamp(78px, 22vw, 94px);
-  height: clamp(78px, 22vw, 94px);
+  width: clamp(70px, 19vw, 84px);
+  height: clamp(70px, 19vw, 84px);
 }
 
 .mod-card:hover .mod-3d-icon {
@@ -480,239 +479,31 @@ body {
 .mod-orange .mod-btn { background: rgba(255, 255, 255, 0.94); color: #d94800; }
 .mod-mint .mod-btn { background: rgba(255, 255, 255, 0.92); color: #0a6e48; }
 .mod-yellow .mod-btn { background: #ffd60a; color: #111317; }
-
-/* 05 星际霓虹台球：深海紫蓝科幻撞色横幅条 */
-.pool-bar {
-  position: relative;
-  background: linear-gradient(135deg, #273282 0%, #4c1d95 55%, #1e1b4b 100%);
-  color: #ffffff;
-  border-radius: 18px;
-  padding: 10px 14px 10px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border: 1.5px solid rgba(56, 189, 248, 0.32);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 10px 22px rgba(30, 27, 75, 0.24);
-  cursor: pointer;
-  overflow: hidden;
-  transition: transform 0.14s ease;
-}
-
-.pool-bar:active {
-  transform: scale(0.98);
-}
-
-/* 左侧金属防滑握把纹 */
-.pool-bar::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 6px;
-  height: 44px;
-  border-radius: 0 5px 5px 0;
-  background: repeating-linear-gradient(
-    0deg,
-    #f8fafc 0px,
-    #f8fafc 2px,
-    #828d9f 2px,
-    #828d9f 4px
-  );
-  box-shadow: 1px 0 4px rgba(0, 0, 0, 0.28);
-}
-
-.cinema-leds .bar-cyan {
-  width: 24px;
-  background: #22d3ee;
-  box-shadow: 0 0 8px rgba(34, 211, 238, 0.72);
-}
-
-.pool-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.pool-info .mod-num {
-  color: #38bdf8;
-  font-size: 13px;
-  display: block;
-  margin-bottom: 1px;
-}
-
-.pool-info h2 {
-  font-size: clamp(14.5px, 4vw, 16px);
-  font-weight: 900;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pool-info p {
-  margin-top: 2px;
-  font-size: 10.5px;
-  color: #c7d2fe;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pool-3d-icon {
-  width: 58px;
-  height: 58px;
-  object-fit: contain;
-  flex-shrink: 0;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
-  pointer-events: none;
-  transition: transform 0.2s ease;
-}
-
-.pool-bar:hover .pool-3d-icon {
-  transform: translateY(-2px) scale(1.04);
-}
-
-.pool-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  padding-top: 8px;
-  flex-shrink: 0;
-}
-
-.btn-cyan {
-  background: linear-gradient(180deg, #38bdf8 0%, #06b6d4 100%);
-  color: #081c2b;
-  border: none;
-  border-radius: 999px;
-  padding: 6.5px 12px;
-  font-size: 11.5px;
-  font-weight: 900;
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 14px rgba(34, 211, 238, 0.42);
-  white-space: nowrap;
-}
-
-/* 06 私人放映厅：黑底荧光绿横幅条 */
-.cinema-bar {
-  position: relative;
-  background: linear-gradient(135deg, #1d2027 0%, #0f1014 100%);
-  color: #ffffff;
-  border-radius: 18px;
-  padding: 12px 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border: 1.5px solid rgba(255, 255, 255, 0.1);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 10px 22px rgba(17, 19, 23, 0.2);
-  cursor: pointer;
-  transition: transform 0.14s ease;
-}
-
-.cinema-bar:active {
-  transform: scale(0.98);
-}
-
-.cinema-leds {
-  position: absolute;
-  top: 9px;
-  right: 14px;
-  display: flex;
-  gap: 5px;
-}
-
-.cinema-leds span {
-  height: 3.5px;
-  border-radius: 99px;
-}
-
-.cinema-leds .bar-lime {
-  width: 24px;
-  background: var(--accent-lime);
-  box-shadow: 0 0 8px rgba(196, 255, 14, 0.6);
-}
-
-.cinema-leds .bar-pink {
-  width: 14px;
-  background: var(--accent-magenta);
-  box-shadow: 0 0 8px rgba(255, 42, 133, 0.55);
-}
-
-.cinema-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.cinema-info .mod-num {
-  color: var(--accent-lime);
-  font-size: 13px;
-  display: block;
-  margin-bottom: 2px;
-}
-
-.cinema-info h2 {
-  font-size: clamp(14.5px, 4vw, 16px);
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cinema-info p {
-  margin-top: 2px;
-  font-size: 10.5px;
-  color: #9ca3af;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cinema-3d-icon {
-  width: 58px;
-  height: 58px;
-  object-fit: contain;
-  flex-shrink: 0;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
-  pointer-events: none;
-}
-
-.cinema-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
-  padding-top: 8px;
-  flex-shrink: 0;
-}
-
-.btn-lime {
+.mod-purple .mod-btn { background: rgba(255, 255, 255, 0.94); color: #3b28cc; }
+.mod-obsidian .mod-btn {
   background: var(--accent-lime);
   color: #111317;
-  border: none;
-  border-radius: 999px;
-  padding: 6.5px 13px;
-  font-size: 12px;
-  font-weight: 900;
-  cursor: pointer;
-  box-shadow: 0 0 14px rgba(196, 255, 14, 0.35);
-  white-space: nowrap;
+  box-shadow: 0 0 12px rgba(196, 255, 14, 0.35);
+}
+
+.mod-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  position: relative;
+  z-index: 4;
 }
 
 .cinema-guide {
   font-size: 10px;
-  color: #a1a1aa;
+  color: #cbd5e1;
   text-decoration: underline;
   background: none;
   border: none;
   cursor: pointer;
-  padding: 1px 2px;
+  padding: 2px 3px;
+  white-space: nowrap;
 }
 
 /* 底部硬件控制条：自定义房间 */

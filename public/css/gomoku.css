@@ -853,8 +853,11 @@ html, body {
   align-items: center;
   gap: 8px;
   padding-top: 4px;
+  flex-wrap: wrap;
 }
-.wheel-footer-right { display: flex; gap: 8px; }
+.wheel-footer-left,
+.wheel-footer-right { display: flex; align-items: center; gap: 6px; }
+.wheel-home-link { text-decoration: none; padding: 7px 10px; font-size: 12px; }
 
 .btn-ghost {
   background: var(--silver-bg);
@@ -937,6 +940,20 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.gameover-sub-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.gameover-home-btn {
+  text-decoration: none;
+  padding: 6px 12px;
+  font-size: 12px;
 }
 
 .wheel-edit-in-modal {

@@ -820,6 +820,19 @@ html, body {
   flex-wrap: wrap;
 }
 
+.modal-top-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modal-home-chip {
+  text-decoration: none;
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 7px;
+}
+
 .te-code-chip {
   font-family: "SF Mono", Menlo, Consolas, monospace;
   font-size: 10px;
@@ -1081,13 +1094,17 @@ html, body {
 }
 .end-actions-row {
   display: grid;
-  grid-template-columns: 1fr 1.25fr;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 .end-act-btn {
   justify-content: center;
   padding: 9px 10px;
   font-size: 12px;
+  text-decoration: none;
+}
+.end-act-wide {
+  grid-column: 1 / -1;
 }
 
 .avatar-grid {

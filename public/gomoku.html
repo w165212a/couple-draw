@@ -235,7 +235,10 @@
         </div>
 
         <div class="wheel-footer">
-          <button type="button" class="btn-ghost" id="resetWheelDefaultBtn">恢复默认</button>
+          <div class="wheel-footer-left">
+            <a href="/" class="hw-tag holo screws wheel-home-link" id="wheelEditHomeBtn" title="返回专属小世界首页">🏠 首页</a>
+            <button type="button" class="btn-ghost" id="resetWheelDefaultBtn">恢复默认</button>
+          </div>
           <div class="wheel-footer-right">
             <button type="button" class="btn-ghost" id="cancelWheelEditBtn">取消</button>
             <button type="button" class="btn-save" id="saveWheelEditBtn">保存同步 // SAVE</button>
@@ -302,7 +305,10 @@
           <button type="button" class="btn-save" id="spinWheelBtn" style="flex:1;">转动转盘 🎲</button>
           <button type="button" class="btn-primary-full" id="nextRoundBtn" style="flex:1.25;">再来一局 (交换先手) 🔄</button>
         </div>
-        <button type="button" class="wheel-edit-in-modal" id="editWheelInModalBtn">✏️ 自定义转盘惩罚项</button>
+        <div class="gameover-sub-actions">
+          <a href="/" class="hw-tag holo screws gameover-home-btn" id="gomokuOverHomeBtn">🏠 返回首页</a>
+          <button type="button" class="wheel-edit-in-modal" id="editWheelInModalBtn">✏️ 自定义转盘惩罚项</button>
+        </div>
       </div>
     </div>
   </div>
