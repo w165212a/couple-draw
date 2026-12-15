@@ -5,6 +5,7 @@ const fs = require('fs');
 const { Server } = require('socket.io');
 const petStore = require('./petStore');
 const ddzEngine = require('./ddzEngine');
+const poolEngine = require('./public/js/poolEngine');
 
 const app = express();
 const server = http.createServer(app);
@@ -188,6 +189,7 @@ app.delete('/api/gallery/:id', async (req, res) => {
 const drawChannel = (roomId) => `draw:${roomId}`;
 const gomokuChannel = (roomId) => `gomoku:${roomId}`;
 const ddzChannel = (roomId) => `ddz:${roomId}`;
+const poolChannel = (roomId) => `pool:${roomId}`;
 
 // ==================== 电子宠物在线追踪与奖励联动 ====================
 const petOnlineUsers = new Map();
@@ -922,6 +924,321 @@ function scheduleDdzAITurn(roomId) {
       }
     }
   }, 980);
+}
+
+// ==================== 星际霓虹台球（美式8球）房间与权威裁判 ====================
+const poolRooms = {};
+
+function createPoolRoom(roomId) {
+  return {
+    id: roomId,
+    mode: 'pvp', // 'pvp' | 'ai'
+    aiDifficulty: 'casual', // 'casual' | 'pro'
+    status: 'waiting', // 'waiting' | 'playing' | 'animating' | 'ended'
+    humans: [], // 人类玩家：{ id, socketId, name, avatar, isReady, score, online }
+    aiScore: 0,
+    seats: [], // [{ id, socketId, name, avatar, isAI, isReady, online, score, group }]
+    balls: [],
+    currentTurnIndex: 0,
+    isBreakShot: true,
+    ballInHand: true,
+    lastFoulMsg: '',
+    lastShotNotice: '',
+    winnerId: null,
+    winnerName: null,
+    winnerReason: '',
+    lastWinCoins: 0,
+    animTimer: null,
+    aiTimer: null,
+    cleanupTimer: null
+  };
+}
+
+function getOrCreatePoolRoom(roomId) {
+  if (!poolRooms[roomId]) {
+    poolRooms[roomId] = createPoolRoom(roomId);
+  }
+  return poolRooms[roomId];
+}
+
+function clearPoolTimers(room) {
+  if (!room) return;
+  if (room.animTimer) { clearTimeout(room.animTimer); room.animTimer = null; }
+  if (room.aiTimer) { clearTimeout(room.aiTimer); room.aiTimer = null; }
+  if (room.cleanupTimer) { clearTimeout(room.cleanupTimer); room.cleanupTimer = null; }
+}
+
+function broadcastPoolState(roomId) {
+  const room = poolRooms[roomId];
+  if (!room) return;
+
+  const activeSeats = room.seats.length > 0 ? room.seats : room.humans;
+  const publicSeats = activeSeats.map((s, idx) => ({
+    idx,
+    id: s.id,
+    name: s.name,
+    avatar: s.avatar,
+    isAI: !!s.isAI,
+    isReady: !!s.isReady,
+    online: s.online !== false,
+    score: s.isAI ? (room.aiScore || 0) : (s.score || 0),
+    group: s.group || null
+  }));
+
+  const payload = {
+    roomId: room.id,
+    mode: room.mode,
+    aiDifficulty: room.aiDifficulty,
+    status: room.status,
+    seats: publicSeats,
+    humanCount: room.humans.length,
+    balls: room.balls || [],
+    currentTurnIndex: room.currentTurnIndex,
+    currentTurnId: activeSeats[room.currentTurnIndex]?.id || null,
+    isBreakShot: !!room.isBreakShot,
+    ballInHand: !!room.ballInHand,
+    lastFoulMsg: room.lastFoulMsg || '',
+    lastShotNotice: room.lastShotNotice || '',
+    winnerId: room.winnerId,
+    winnerName: room.winnerName,
+    winnerReason: room.winnerReason || '',
+    lastWinCoins: room.lastWinCoins || 0
+  };
+
+  room.humans.forEach(h => {
+    if (!h.socketId) return;
+    io.to(h.socketId).emit('pool_state', {
+      ...payload,
+      myId: h.id
+    });
+  });
+}
+
+function startPoolRound(roomId) {
+  const room = poolRooms[roomId];
+  if (!room) return;
+  if (room.mode === 'ai' && room.humans.length < 1) return;
+  if (room.mode === 'pvp' && room.humans.length < 2) return;
+
+  clearPoolTimers(room);
+
+  const seats = [];
+  const p0 = room.humans[0];
+  seats.push({
+    id: p0.id,
+    socketId: p0.socketId,
+    name: p0.name,
+    avatar: p0.avatar,
+    isAI: false,
+    isReady: true,
+    online: p0.online !== false,
+    score: p0.score || 0,
+    group: null
+  });
+
+  if (room.mode === 'ai') {
+    seats.push({
+      id: 'ai_bichon_pool',
+      socketId: null,
+      name: room.aiDifficulty === 'pro' ? 'AI小比熊(进阶)' : 'AI小比熊',
+      avatar: '/images/space-pet/pet-idle.png',
+      isAI: true,
+      isReady: true,
+      online: true,
+      score: room.aiScore || 0,
+      group: null
+    });
+  } else {
+    const p1 = room.humans[1];
+    seats.push({
+      id: p1.id,
+      socketId: p1.socketId,
+      name: p1.name,
+      avatar: p1.avatar,
+      isAI: false,
+      isReady: true,
+      online: p1.online !== false,
+      score: p1.score || 0,
+      group: null
+    });
+  }
+
+  room.seats = seats;
+  room.balls = poolEngine.createInitialBalls();
+  room.status = 'playing';
+  room.currentTurnIndex = Math.random() < 0.5 ? 0 : 1;
+  // 若 AI 模式优先让玩家开球更有参与感
+  if (room.mode === 'ai') room.currentTurnIndex = 0;
+  room.isBreakShot = true;
+  room.ballInHand = true;
+  room.lastFoulMsg = '';
+  room.lastShotNotice = '🎱 新一局开球！开球手可拖动发球区母球并瞄准开球';
+  room.winnerId = null;
+  room.winnerName = null;
+  room.winnerReason = '';
+  room.lastWinCoins = 0;
+
+  broadcastPoolState(roomId);
+  schedulePoolAITurn(roomId);
+}
+
+function executePoolShot(roomId, seatIndex, rawShot) {
+  const room = poolRooms[roomId];
+  if (!room || room.status !== 'playing') return { ok: false, error: '当前不在击球阶段' };
+  if (seatIndex !== room.currentTurnIndex) return { ok: false, error: '还没轮到你出杆哦~' };
+
+  const shooter = room.seats[seatIndex];
+  const angle = Number(rawShot && rawShot.angle);
+  const power = Number(rawShot && rawShot.power);
+  if (!Number.isFinite(angle) || !Number.isFinite(power)) {
+    return { ok: false, error: '出杆参数异常' };
+  }
+
+  const shot = {
+    angle,
+    power: Math.max(0.06, Math.min(1, power)),
+    spinY: Math.max(-1, Math.min(1, Number(rawShot && rawShot.spinY) || 0)),
+    spinX: Math.max(-1, Math.min(1, Number(rawShot && rawShot.spinX) || 0))
+  };
+
+  const startBalls = poolEngine.cloneBalls(room.balls);
+  const sim = poolEngine.simulateShot(startBalls, shot);
+  const outcome = poolEngine.evaluateShotOutcome({
+    balls: startBalls,
+    currentTurnIndex: room.currentTurnIndex,
+    seats: room.seats,
+    isBreakShot: room.isBreakShot
+  }, sim);
+
+  const animScale = Math.max(0.08, Number(process.env.POOL_ANIM_SCALE) || 1);
+  const rawAnimMs = Math.max(650, Math.min(6500, Math.round(sim.steps * (1000 / 120) + 420)));
+  const animMs = Math.round(rawAnimMs * animScale);
+
+  room.status = 'animating';
+  room.balls = outcome.finalBalls;
+
+  io.to(poolChannel(roomId)).emit('pool_shot_played', {
+    shooterId: shooter.id,
+    shooterName: shooter.name,
+    shot,
+    startBalls,
+    finalBalls: outcome.finalBalls,
+    outcome,
+    steps: sim.steps,
+    estimatedDurationMs: animMs
+  });
+
+  if (room.animTimer) clearTimeout(room.animTimer);
+  room.animTimer = setTimeout(() => {
+    const cur = poolRooms[roomId];
+    if (!cur || cur.status !== 'animating') return;
+    cur.animTimer = null;
+
+    if (outcome.assignedGroups && cur.seats.length >= 2) {
+      cur.seats[0].group = outcome.assignedGroups[0];
+      cur.seats[1].group = outcome.assignedGroups[1];
+    }
+
+    cur.isBreakShot = false;
+
+    if (outcome.gameOver) {
+      const winnerSeat = cur.seats[outcome.winnerIndex] || cur.seats[0];
+      winnerSeat.score = (winnerSeat.score || 0) + 1;
+      if (winnerSeat.isAI) {
+        cur.aiScore = winnerSeat.score;
+      } else {
+        const hm = cur.humans.find(h => h.id === winnerSeat.id);
+        if (hm) hm.score = winnerSeat.score;
+      }
+
+      cur.status = 'ended';
+      cur.winnerId = winnerSeat.id;
+      cur.winnerName = winnerSeat.name;
+      cur.winnerReason = outcome.winReason || '完美清台获胜！';
+      cur.lastFoulMsg = outcome.isFoul ? outcome.foulReason : '';
+      cur.ballInHand = false;
+      cur.humans.forEach(h => { h.isReady = false; });
+
+      const rewardActor = winnerSeat.isAI ? cur.humans[0] : winnerSeat;
+      cur.lastWinCoins = 25;
+      if (rewardActor) {
+        syncPetRewardIfOnline(
+          roomId,
+          25,
+          rewardActor.name,
+          rewardActor.avatar,
+          `完成一局星际霓虹台球(${winnerSeat.name}获胜)`
+        );
+      }
+
+      broadcastPoolState(roomId);
+      return;
+    }
+
+    cur.status = 'playing';
+    cur.currentTurnIndex = outcome.nextTurnIndex;
+    cur.ballInHand = !!outcome.ballInHand;
+    cur.lastFoulMsg = outcome.isFoul ? outcome.foulReason : '';
+
+    const nextSeat = cur.seats[cur.currentTurnIndex];
+    if (outcome.isFoul) {
+      cur.lastShotNotice = `⚠️ ${shooter.name} ${outcome.foulReason}！轮到 ${nextSeat.name} 摆放自由球`;
+    } else if (outcome.newlyAssigned) {
+      const grpLabel = shooter.group === 'solids' ? '全色球(1-7)' : '花色球(9-15)';
+      cur.lastShotNotice = `🎯 花色锁定：${shooter.name} 击打【${grpLabel}】，继续出杆！`;
+    } else if (outcome.keepTurn) {
+      cur.lastShotNotice = `🔥 好球进袋！${shooter.name} 继续连杆`;
+    } else {
+      cur.lastShotNotice = `🎱 轮到 ${nextSeat.name} 击球`;
+    }
+
+    broadcastPoolState(roomId);
+    schedulePoolAITurn(roomId);
+  }, animMs);
+
+  return { ok: true };
+}
+
+function schedulePoolAITurn(roomId) {
+  const room = poolRooms[roomId];
+  if (!room || room.status !== 'playing') return;
+  const seat = room.seats[room.currentTurnIndex];
+  if (!seat || !seat.isAI) return;
+
+  if (room.aiTimer) clearTimeout(room.aiTimer);
+  const thinkDelay = Math.max(250, Math.round(920 * (Number(process.env.POOL_ANIM_SCALE) || 1)));
+  room.aiTimer = setTimeout(() => {
+    const cur = poolRooms[roomId];
+    if (!cur || cur.status !== 'playing') return;
+    const seatIdx = cur.currentTurnIndex;
+    const aiSeat = cur.seats[seatIdx];
+    if (!aiSeat || !aiSeat.isAI) return;
+
+    // 若 AI 获得自由球，先选一处开阔点摆放母球
+    if (cur.ballInHand) {
+      const cue = cur.balls.find(b => b.id === 0);
+      const pos = poolEngine.findSafeCuePosition(cur.balls, 260, 240, cur.isBreakShot);
+      if (cue) {
+        cue.pocketed = false;
+        cue.x = pos.x;
+        cue.y = pos.y;
+      }
+      cur.ballInHand = false;
+      broadcastPoolState(roomId);
+    }
+
+    const aiShot = poolEngine.computeAIShot(cur.balls, aiSeat.group, cur.aiDifficulty, cur.isBreakShot);
+    const quips = ['看本汪这杆走位！🐾', '稳稳瞄准袋口~ 🎱', '小比熊要发力啦！✨', '这个角度刚刚好！'];
+    io.to(poolChannel(roomId)).emit('pool_reaction', {
+      sender: aiSeat.name,
+      avatar: aiSeat.avatar,
+      isAI: true,
+      emoji: '🎱',
+      text: quips[Math.floor(Math.random() * quips.length)]
+    });
+
+    executePoolShot(roomId, seatIdx, aiShot);
+  }, thinkDelay);
 }
 
 // 房间状态数据 (你画我猜)
@@ -2267,6 +2584,182 @@ io.on('connection', (socket) => {
     startDdzRound(userDdzRoom);
   });
 
+  // ==================== 星际霓虹台球 Socket 交互 ====================
+  let userPoolRoom = null;
+  let userPoolName = null;
+  let userPoolAvatar = null;
+
+  socket.on('pool_join', ({ room, name, avatar }) => {
+    const nextRoom = (room || 'sweet520').trim() || 'sweet520';
+    const nextName = (name || '神秘球手').trim() || '神秘球手';
+    const nextAvatar = avatar || '🐱';
+
+    if (userPoolRoom && userPoolRoom !== nextRoom) {
+      socket.leave(poolChannel(userPoolRoom));
+    }
+
+    userPoolRoom = nextRoom;
+    userPoolName = nextName;
+    userPoolAvatar = nextAvatar;
+    socket.join(poolChannel(userPoolRoom));
+
+    const pRoom = getOrCreatePoolRoom(userPoolRoom);
+    if (pRoom.cleanupTimer) {
+      clearTimeout(pRoom.cleanupTimer);
+      pRoom.cleanupTimer = null;
+    }
+
+    const existingHuman = pRoom.humans.find(h => h.name === userPoolName);
+    if (existingHuman) {
+      existingHuman.socketId = socket.id;
+      existingHuman.avatar = userPoolAvatar;
+      existingHuman.online = true;
+      const seatMatch = pRoom.seats.find(s => s.id === existingHuman.id);
+      if (seatMatch) {
+        seatMatch.socketId = socket.id;
+        seatMatch.avatar = userPoolAvatar;
+        seatMatch.online = true;
+      }
+      if (pRoom.status === 'playing' || pRoom.status === 'animating') {
+        io.to(poolChannel(userPoolRoom)).emit('pool_partner_status', {
+          name: userPoolName,
+          online: true
+        });
+      }
+    } else {
+      const humanId = `pool_${userPoolName}`;
+      const newHuman = {
+        id: humanId,
+        socketId: socket.id,
+        name: userPoolName,
+        avatar: userPoolAvatar,
+        isReady: false,
+        score: 0,
+        online: true
+      };
+      if (pRoom.humans.length >= 2) {
+        pRoom.humans[1] = newHuman;
+      } else {
+        pRoom.humans.push(newHuman);
+      }
+    }
+
+    broadcastPoolState(userPoolRoom);
+  });
+
+  socket.on('pool_set_mode', ({ mode, aiDifficulty }) => {
+    if (!userPoolRoom || !poolRooms[userPoolRoom]) return;
+    const pRoom = poolRooms[userPoolRoom];
+    if (pRoom.status !== 'waiting' && pRoom.status !== 'ended') return;
+
+    if (mode === 'pvp' || mode === 'ai') {
+      pRoom.mode = mode;
+    }
+    if (aiDifficulty === 'casual' || aiDifficulty === 'pro') {
+      pRoom.aiDifficulty = aiDifficulty;
+    }
+
+    pRoom.humans.forEach(h => { h.isReady = false; });
+    if (pRoom.status === 'ended') {
+      clearPoolTimers(pRoom);
+      pRoom.status = 'waiting';
+      pRoom.seats = [];
+      pRoom.balls = [];
+    }
+    broadcastPoolState(userPoolRoom);
+  });
+
+  socket.on('pool_ready', () => {
+    if (!userPoolRoom || !poolRooms[userPoolRoom]) return;
+    const pRoom = poolRooms[userPoolRoom];
+    if (pRoom.status !== 'waiting' && pRoom.status !== 'ended') return;
+
+    const human = pRoom.humans.find(h => h.socketId === socket.id || h.name === userPoolName);
+    if (!human) return;
+
+    if (pRoom.mode === 'ai') {
+      human.isReady = true;
+      startPoolRound(userPoolRoom);
+      return;
+    }
+
+    human.isReady = !human.isReady;
+    if (pRoom.humans.length >= 2 && pRoom.humans[0].isReady && pRoom.humans[1].isReady) {
+      startPoolRound(userPoolRoom);
+    } else {
+      broadcastPoolState(userPoolRoom);
+    }
+  });
+
+  socket.on('pool_aim', ({ angle, power, spinY, spinX, pulling }) => {
+    if (!userPoolRoom || !poolRooms[userPoolRoom]) return;
+    const pRoom = poolRooms[userPoolRoom];
+    if (pRoom.status !== 'playing') return;
+    const curSeat = pRoom.seats[pRoom.currentTurnIndex];
+    if (!curSeat || curSeat.isAI || curSeat.name !== userPoolName) return;
+
+    socket.to(poolChannel(userPoolRoom)).emit('pool_aim_sync', {
+      shooterId: curSeat.id,
+      angle: Number(angle) || 0,
+      power: Math.max(0, Math.min(1, Number(power) || 0)),
+      spinY: Math.max(-1, Math.min(1, Number(spinY) || 0)),
+      spinX: Math.max(-1, Math.min(1, Number(spinX) || 0)),
+      pulling: !!pulling
+    });
+  });
+
+  socket.on('pool_place_cue', ({ x, y }) => {
+    if (!userPoolRoom || !poolRooms[userPoolRoom]) return;
+    const pRoom = poolRooms[userPoolRoom];
+    if (pRoom.status !== 'playing' || !pRoom.ballInHand) return;
+    const curSeat = pRoom.seats[pRoom.currentTurnIndex];
+    if (!curSeat || curSeat.isAI || curSeat.name !== userPoolName) return;
+
+    const safePos = poolEngine.findSafeCuePosition(pRoom.balls, Number(x), Number(y), pRoom.isBreakShot);
+    const cue = pRoom.balls.find(b => b.id === 0);
+    if (cue) {
+      cue.pocketed = false;
+      cue.x = safePos.x;
+      cue.y = safePos.y;
+      cue.vx = 0;
+      cue.vy = 0;
+    }
+    broadcastPoolState(userPoolRoom);
+  });
+
+  socket.on('pool_shoot', (shotPayload) => {
+    if (!userPoolRoom || !poolRooms[userPoolRoom]) return;
+    const pRoom = poolRooms[userPoolRoom];
+    const seatIdx = pRoom.seats.findIndex(s => !s.isAI && (s.socketId === socket.id || s.name === userPoolName));
+    if (seatIdx === -1) return;
+
+    const res = executePoolShot(userPoolRoom, seatIdx, shotPayload);
+    if (!res.ok) {
+      socket.emit('pool_error', { msg: res.error || '暂时不能出杆哦~' });
+    }
+  });
+
+  socket.on('pool_reaction', ({ emoji, text }) => {
+    if (!userPoolRoom || !poolRooms[userPoolRoom]) return;
+    io.to(poolChannel(userPoolRoom)).emit('pool_reaction', {
+      sender: userPoolName || '球友',
+      avatar: userPoolAvatar || '🐱',
+      isAI: false,
+      emoji: String(emoji || '🎱').slice(0, 8),
+      text: String(text || '').slice(0, 24)
+    });
+  });
+
+  socket.on('pool_restart', () => {
+    if (!userPoolRoom || !poolRooms[userPoolRoom]) return;
+    const pRoom = poolRooms[userPoolRoom];
+    if (pRoom.mode === 'ai' && pRoom.humans.length >= 1) {
+      startPoolRound(userPoolRoom);
+    } else if (pRoom.mode === 'pvp' && pRoom.humans.length >= 2) {
+      startPoolRound(userPoolRoom);
+    }
+  });
+
   // 断开连接
   socket.on('disconnect', () => {
     console.log(`玩家离开: ${userName || userGomokuName || userPetName || userDdzName || socket.id}`);
@@ -2383,6 +2876,44 @@ io.on('connection', (socket) => {
               if (cur && cur.humans.every(h => h.online === false)) {
                 clearDdzAiTimer(cur);
                 delete ddzRooms[roomKey];
+              }
+            }, 30000);
+          }
+        }
+      }
+    }
+
+    if (userPoolRoom && poolRooms[userPoolRoom]) {
+      const pRoom = poolRooms[userPoolRoom];
+      const leaver = pRoom.humans.find(h => h.socketId === socket.id);
+      if (leaver) {
+        if (pRoom.status === 'waiting') {
+          pRoom.humans = pRoom.humans.filter(h => h.socketId !== socket.id);
+          pRoom.humans.forEach(h => { h.isReady = false; });
+          broadcastPoolState(userPoolRoom);
+          if (pRoom.humans.length === 0) {
+            clearPoolTimers(pRoom);
+            delete poolRooms[userPoolRoom];
+          }
+        } else {
+          leaver.online = false;
+          const seatMatch = pRoom.seats.find(s => s.id === leaver.id);
+          if (seatMatch) seatMatch.online = false;
+
+          io.to(poolChannel(userPoolRoom)).emit('pool_partner_status', {
+            name: leaver.name,
+            online: false
+          });
+          broadcastPoolState(userPoolRoom);
+
+          if (pRoom.humans.every(h => h.online === false)) {
+            const roomKey = userPoolRoom;
+            if (pRoom.cleanupTimer) clearTimeout(pRoom.cleanupTimer);
+            pRoom.cleanupTimer = setTimeout(() => {
+              const cur = poolRooms[roomKey];
+              if (cur && cur.humans.every(h => h.online === false)) {
+                clearPoolTimers(cur);
+                delete poolRooms[roomKey];
               }
             }, 30000);
           }

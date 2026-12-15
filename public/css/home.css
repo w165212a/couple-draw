@@ -286,8 +286,8 @@ body {
 .mod-card {
   position: relative;
   border-radius: 18px;
-  padding: 13px 11px 11px 15px;
-  min-height: clamp(154px, 22dvh, 178px);
+  padding: 12px 11px 10px 15px;
+  min-height: clamp(138px, 19dvh, 168px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -481,7 +481,122 @@ body {
 .mod-mint .mod-btn { background: rgba(255, 255, 255, 0.92); color: #0a6e48; }
 .mod-yellow .mod-btn { background: #ffd60a; color: #111317; }
 
-/* 05 私人放映厅：黑底荧光绿横幅条 */
+/* 05 星际霓虹台球：深海紫蓝科幻撞色横幅条 */
+.pool-bar {
+  position: relative;
+  background: linear-gradient(135deg, #273282 0%, #4c1d95 55%, #1e1b4b 100%);
+  color: #ffffff;
+  border-radius: 18px;
+  padding: 10px 14px 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1.5px solid rgba(56, 189, 248, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 10px 22px rgba(30, 27, 75, 0.24);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.14s ease;
+}
+
+.pool-bar:active {
+  transform: scale(0.98);
+}
+
+/* 左侧金属防滑握把纹 */
+.pool-bar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 44px;
+  border-radius: 0 5px 5px 0;
+  background: repeating-linear-gradient(
+    0deg,
+    #f8fafc 0px,
+    #f8fafc 2px,
+    #828d9f 2px,
+    #828d9f 4px
+  );
+  box-shadow: 1px 0 4px rgba(0, 0, 0, 0.28);
+}
+
+.cinema-leds .bar-cyan {
+  width: 24px;
+  background: #22d3ee;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.72);
+}
+
+.pool-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pool-info .mod-num {
+  color: #38bdf8;
+  font-size: 13px;
+  display: block;
+  margin-bottom: 1px;
+}
+
+.pool-info h2 {
+  font-size: clamp(14.5px, 4vw, 16px);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pool-info p {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: #c7d2fe;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pool-3d-icon {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
+  pointer-events: none;
+  transition: transform 0.2s ease;
+}
+
+.pool-bar:hover .pool-3d-icon {
+  transform: translateY(-2px) scale(1.04);
+}
+
+.pool-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding-top: 8px;
+  flex-shrink: 0;
+}
+
+.btn-cyan {
+  background: linear-gradient(180deg, #38bdf8 0%, #06b6d4 100%);
+  color: #081c2b;
+  border: none;
+  border-radius: 999px;
+  padding: 6.5px 12px;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 14px rgba(34, 211, 238, 0.42);
+  white-space: nowrap;
+}
+
+/* 06 私人放映厅：黑底荧光绿横幅条 */
 .cinema-bar {
   position: relative;
   background: linear-gradient(135deg, #1d2027 0%, #0f1014 100%);

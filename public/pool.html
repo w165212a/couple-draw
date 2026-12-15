@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>星际霓虹台球 // POOL_UNIT.05</title>
+  <link rel="stylesheet" href="/css/pool.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎱</text></svg>" />
+</head>
+<body>
+  <div class="landscape-root" id="landscapeRoot">
+    <div class="table-outer">
+      <main class="te-pool-shell">
+        <div class="table-corner-screws" aria-hidden="true"></div>
+        <div class="table-rulers" aria-hidden="true">
+          <span class="ruler-side-bar left"></span>
+          <span class="ruler-side-bar right"></span>
+        </div>
+
+        <!-- 顶部工业遥测条（大屏显示） -->
+        <div class="sys-strip">
+          <span>TE-OPERATOR // GRID_24x12 // POOL_UNIT.05</span>
+          <span id="sysPoolStatus">MODE: 8-BALL // SYNC: READY</span>
+        </div>
+
+        <!-- ================= 1. 顶部硬件 HUD 栏 ================= -->
+        <header class="hud-top">
+          <div class="hud-group hud-left">
+            <a href="/" class="hw-tag holo screws" id="homeNavBtn" title="返回专属小世界首页">
+              <span>🏠</span>
+              <span>首页</span>
+            </a>
+            <button type="button" class="hw-tag blue screws" id="roomCopyBtn" title="复制邀请链接给对方">
+              <span>🔗</span>
+              <span id="roomNameDisplay">分享球桌</span>
+            </button>
+          </div>
+
+          <!-- 中央双人计分与花色槽仪表盘 -->
+          <div class="vs-dashboard screws" id="vsDashboard">
+            <div class="seat-slot left" id="seat0Slot">
+              <div class="seat-avatar" id="seat0Avatar">🐱</div>
+              <div class="seat-info">
+                <div class="seat-name-row">
+                  <span class="seat-name" id="seat0Name">玩家 1</span>
+                  <span class="group-pill open" id="seat0Group">待定</span>
+                </div>
+                <div class="ball-dots-row" id="seat0Balls"></div>
+              </div>
+            </div>
+
+            <div class="score-center-pod">
+              <div class="turn-led-pill" id="turnLedPill">准备开球</div>
+              <div class="score-readout" id="scoreReadout">0 : 0</div>
+            </div>
+
+            <div class="seat-slot right" id="seat1Slot">
+              <div class="seat-avatar" id="seat1Avatar">🐶</div>
+              <div class="seat-info">
+                <div class="seat-name-row">
+                  <span class="group-pill open" id="seat1Group">待定</span>
+                  <span class="seat-name" id="seat1Name">等待加入</span>
+                </div>
+                <div class="ball-dots-row" id="seat1Balls"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-group hud-right">
+            <button type="button" class="hw-tag magenta screws" id="modeBadge" title="点击打开模式/大厅面板">
+              <span id="modeBadgeIcon">👥</span>
+              <span id="modeBadgeText">双人联机</span>
+            </button>
+            <button type="button" class="hw-tag silver screws" id="soundBtn" title="开启或关闭台球音效">
+              <span id="soundBtnIcon">🔊</span>
+              <span class="hide-xs">音效</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- ================= 2. 中央球台舞台 + 侧边蓄力控制 console ================= -->
+        <section class="pool-arena">
+          <div class="reaction-layer" id="reactionLayer"></div>
+
+          <!-- 轻量状态提示条 -->
+          <div class="pool-notice-bar" id="poolNoticeBar">
+            <span class="notice-dot" id="noticeDot"></span>
+            <span id="poolNoticeText">🎱 选好对战模式即可开球，拖动球台瞄准、右侧拉杆蓄力击球！</span>
+          </div>
+
+          <div class="arena-main-row">
+            <!-- 左侧精准辅助操作条：微调角度 + 加塞点位 + 快捷表情 -->
+            <aside class="left-hardware-rail">
+              <div class="hardware-module screws" title="母球击点控制（高杆跟进 / 中杆定球 / 低杆回拉）">
+                <div class="hw-mod-label">SPIN // 加塞</div>
+                <div class="spin-pad" id="spinPad">
+                  <div class="spin-cross-h"></div>
+                  <div class="spin-cross-v"></div>
+                  <div class="spin-dot" id="spinDot"></div>
+                </div>
+                <div class="spin-readout" id="spinReadout">中杆</div>
+              </div>
+
+              <div class="hardware-module screws">
+                <div class="hw-mod-label">AIM // 微调</div>
+                <div class="nudge-btn-col">
+                  <button type="button" class="nudge-key" id="nudgeLeftBtn" title="逆时针微调 0.4°">↺ 左微调</button>
+                  <button type="button" class="nudge-key" id="nudgeRightBtn" title="顺时针微调 0.4°">↻ 右微调</button>
+                </div>
+              </div>
+
+              <div class="reaction-dock">
+                <button type="button" class="hw-tag yellow screws emoji-trigger-btn" id="reactionToggleBtn">
+                  <span>💬</span>
+                  <span>互动</span>
+                </button>
+                <div class="reaction-popover" id="reactionPopover" style="display: none;">
+                  <button type="button" class="react-pill" data-emoji="👏" data-text="这杆好准呀！">👏 好球</button>
+                  <button type="button" class="react-pill" data-emoji="🔥" data-text="要清台啦！">🔥 清台</button>
+                  <button type="button" class="react-pill" data-emoji="😅" data-text="差一点点就进了~">😅 惜败</button>
+                  <button type="button" class="react-pill" data-emoji="💕" data-text="贴贴加好运！">💕 好运</button>
+                  <button type="button" class="react-pill" data-emoji="🐶" data-text="小比熊加油冲！">🐶 冲呀</button>
+                </div>
+              </div>
+            </aside>
+
+            <!-- 中央霓虹球台外壳 -->
+            <div class="pool-table-stage">
+              <div class="pool-table-frame">
+                <div class="pool-table-bezel screws">
+                  <div class="pool-canvas-wrap">
+                    <canvas id="poolCanvas" width="1000" height="500"></canvas>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 右侧实体感硬件蓄力拉杆槽 -->
+            <aside class="right-power-rail">
+              <div class="power-housing screws">
+                <div class="power-head">
+                  <span class="power-title">POWER</span>
+                  <span class="power-pct" id="powerPctText">0%</span>
+                </div>
+                <div class="power-track" id="powerTrack" title="向下拖动蓄力，松手立即出杆">
+                  <div class="power-scale-ticks"></div>
+                  <div class="power-fill" id="powerFill"></div>
+                  <div class="power-knob" id="powerKnob">
+                    <div class="knob-cue-tip"></div>
+                    <div class="knob-grip"></div>
+                  </div>
+                </div>
+                <div class="power-foot-hint" id="powerHintText">下滑拉杆</div>
+              </div>
+            </aside>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ===================================================================
+         独立弹窗 1：双模式选择与准备开球弹窗（#modal-pool-lobby）
+         =================================================================== -->
+    <div class="modal-backdrop open" id="modal-pool-lobby">
+      <div class="modal-frame">
+        <div class="modal-card screws">
+          <div class="modal-top-bar">
+            <span class="te-code-chip">[ TE-MODULE // POOL.05 ]</span>
+            <div class="ready-players-list" id="poolReadyList"></div>
+            <button type="button" class="hw-tag silver modal-close-x" id="closePoolLobbyBtn" style="display: none;" title="关闭">✕</button>
+          </div>
+
+          <div class="lobby-head">
+            <h2 class="modal-heading">星际霓虹台球 · 美式 8 球</h2>
+            <div class="modal-en-sub">[ INTERSTELLAR BILLIARDS // 8-BALL // PVP &amp; AI ]</div>
+            <p class="modal-desc" id="poolLobbyTip">支持双人实时同房竞技，或随时单人挑战 AI 小比熊练球～</p>
+          </div>
+
+          <div class="mode-grid">
+            <button type="button" class="mode-box active" id="poolModePvpBtn">
+              <div class="mode-box-main">
+                <span class="mode-pill-tag is-active">ACTIVE // 选中</span>
+                <div class="mode-title-row">
+                  <span class="mode-num">01</span>
+                  <div class="mode-text-col">
+                    <span class="mode-name">双人实时联机</span>
+                    <span class="mode-sub">双端出杆同步 · 实时瞄准可见</span>
+                  </div>
+                </div>
+              </div>
+              <img class="mode-art" src="/images/home/icon_pool.png" alt="双人联机" />
+            </button>
+
+            <button type="button" class="mode-box" id="poolModeAiBtn">
+              <div class="mode-box-main">
+                <span class="mode-pill-tag">SELECTABLE</span>
+                <div class="mode-title-row">
+                  <span class="mode-num is-mint">02</span>
+                  <div class="mode-text-col">
+                    <span class="mode-name">单人打 AI 小比熊</span>
+                    <span class="mode-sub">无需等人 · 1 秒即刻开球</span>
+                  </div>
+                </div>
+              </div>
+              <img class="mode-art is-pet" src="/images/space-pet/pet-idle.png" alt="AI小比熊" />
+            </button>
+          </div>
+
+          <!-- AI 难度条（仅选择 AI 模式时显示） -->
+          <div class="ai-diff-row" id="aiDiffRow" style="display: none;">
+            <span class="ai-diff-label">🤖 小比熊棋力：</span>
+            <button type="button" class="diff-chip active" id="diffCasualBtn" data-diff="casual">🐾 休闲陪练</button>
+            <button type="button" class="diff-chip" id="diffProBtn" data-diff="pro">🎯 精准进阶</button>
+          </div>
+
+          <button type="button" class="pool-primary-btn screws" id="poolReadyBtn">
+            <span id="poolReadyBtnText">🎱 我准备好了 // READY →</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================
+         独立弹窗 2：胜负结算弹窗（#modal-pool-end）
+         =================================================================== -->
+    <div class="modal-backdrop" id="modal-pool-end">
+      <div class="modal-frame modal-frame-end">
+        <div class="modal-card screws">
+          <div class="modal-top-bar">
+            <span class="te-code-chip">[ TE-SETTLEMENT // POOL.05 ]</span>
+            <span class="end-emoji-badge" id="poolEndEmoji">🏆</span>
+          </div>
+
+          <h2 class="end-title" id="poolEndTitle">完美清台！精彩获胜！</h2>
+          <div class="gold-winner-banner" id="poolEndReason">合法打进黑8，完美清台获胜！</div>
+          <div class="coin-reward-pill" id="poolCoinPill">🦴 已为小比熊赚取 +25 骨头币！</div>
+
+          <div class="end-scores-list" id="poolEndScores"></div>
+
+          <div class="end-actions-row">
+            <button type="button" class="hw-tag silver screws end-act-btn" id="poolSwitchModeBtn">🔀 切换模式</button>
+            <button type="button" class="hw-tag blue screws end-act-btn" id="poolRestartBtn">🔄 再来一局 // PLAY AGAIN →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================
+         独立弹窗 3：首次入房昵称与头像选择（#modal-pool-login）
+         =================================================================== -->
+    <div class="modal-backdrop" id="modal-pool-login">
+      <div class="modal-frame modal-frame-login">
+        <div class="modal-card screws">
+          <div class="modal-top-bar">
+            <span class="te-code-chip">[ PILOT-ID // LOGIN ]</span>
+          </div>
+          <h2 class="modal-heading">欢迎进入星际霓虹台球</h2>
+          <p class="modal-desc">选个专属头像并填上你的名字，即刻开杆对战～</p>
+          <div class="avatar-grid" id="poolAvatarGrid">
+            <button type="button" class="avatar-btn active" data-avatar="🦌">🦌</button>
+            <button type="button" class="avatar-btn" data-avatar="🐱">🐱</button>
+            <button type="button" class="avatar-btn" data-avatar="🐶">🐶</button>
+            <button type="button" class="avatar-btn" data-avatar="🐰">🐰</button>
+            <button type="button" class="avatar-btn" data-avatar="🐻">🐻</button>
+            <button type="button" class="avatar-btn" data-avatar="🐼">🐼</button>
+          </div>
+          <input type="text" class="modal-input" id="poolNameInput" placeholder="输入你的昵称" maxlength="12" />
+          <button type="button" class="pool-primary-btn screws" id="poolConfirmLoginBtn">🎱 登台开球 // ENTER →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/poolEngine.js"></script>
+  <script src="/js/pool.js"></script>
+</body>
+</html>
