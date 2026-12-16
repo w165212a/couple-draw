@@ -6,6 +6,8 @@ const { Server } = require('socket.io');
 const petStore = require('./petStore');
 const ddzEngine = require('./ddzEngine');
 const poolEngine = require('./public/js/poolEngine');
+const Matter = require('matter-js');
+const stackCatalog = require('./public/js/stackCatalog');
 
 const app = express();
 const server = http.createServer(app);
@@ -139,6 +141,10 @@ app.get('/doudizhu', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'doudizhu.html'));
 });
 
+app.get('/stack', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'stack.html'));
+});
+
 // 电子宠物云端数据库连通性检查（兼作保活探测接口）
 app.get('/api/pet/health', async (req, res) => {
   const status = await petStore.checkHealth();
@@ -190,6 +196,7 @@ const drawChannel = (roomId) => `draw:${roomId}`;
 const gomokuChannel = (roomId) => `gomoku:${roomId}`;
 const ddzChannel = (roomId) => `ddz:${roomId}`;
 const poolChannel = (roomId) => `pool:${roomId}`;
+const stackChannel = (roomId) => `stack:${roomId}`;
 
 // ==================== 电子宠物在线追踪与奖励联动 ====================
 const petOnlineUsers = new Map();
@@ -1240,6 +1247,659 @@ function schedulePoolAITurn(roomId) {
 
     executePoolShot(roomId, seatIdx, aiShot);
   }, thinkDelay);
+}
+
+// ==================== 星际物件叠叠乐 // STACK_UNIT.06 房间与权威物理 ====================
+const stackRooms = {};
+const STACK_PUNISHMENTS = [
+  '🎤 对着镜头清唱两句甜甜的情歌~',
+  '🐱 学小比熊撒娇“汪呜~”连叫三声！',
+  '💕 认真夸奖对方今天最可爱的三个地方！',
+  '🫶 比心拍照发给对方保存一张专属表情包~',
+  '🍫 下次见面必须投喂对方一颗小零食！',
+  '💌 说一句只属于你们俩的土味情话~'
+];
+
+function createStackRoom(roomId) {
+  return {
+    id: roomId,
+    mode: 'shared',         // 'shared' (轮流叠同一座塔) | 'race' (60秒双塔竞速)
+    sharedRule: 'battle',   // 'battle' (谁塌谁输) | 'coop' (合作冲最高纪录)
+    opponentType: 'pvp',    // 'pvp' (双人联机) | 'ai' (单人/对战AI小比熊)
+    status: 'waiting',      // 'waiting' | 'playing' | 'ended'
+    humans: [],             // { id, socketId, name, avatar, isReady, score, online }
+    aiScore: 0,
+    seats: [],
+    bestCoopRecord: { count: 0, heightM: 0 },
+    // 模式一（shared）权威状态
+    phase: 'aiming',        // 'aiming' | 'dropping' | 'collapsing'
+    turnIndex: 0,
+    lastDropperIndex: 0,
+    engine: null,
+    bodies: [],
+    uidCounter: 1,
+    itemQueue: [],
+    queueCursor: 0,
+    currentItemId: 'cube',
+    nextItemId: 'bichon',
+    aimX: stackCatalog.PLATFORM_X,
+    aimAngle: 0,
+    metrics: { count: 0, heightPx: 0, heightM: 0, topY: stackCatalog.PLATFORM_TOP_Y, stability: 100, comOffset: 0 },
+    // 模式二（race）状态
+    raceSeed: 0,
+    raceQueue: [],
+    raceDuration: 60,
+    raceRemaining: 60,
+    raceStates: {},
+    aiRaceEngine: null,
+    aiRaceBodies: [],
+    aiRaceUid: 1,
+    aiRaceCursor: 0,
+    aiRaceCollapsed: 0,
+    // 结算状态
+    winnerId: null,
+    winnerName: null,
+    endReason: '',
+    isNewRecord: false,
+    punishmentText: '',
+    lastWinCoins: 0,
+    // 定时器
+    physicsInterval: null,
+    collapseTimeout: null,
+    aiTimer: null,
+    raceInterval: null,
+    aiRaceStepInterval: null,
+    aiRaceDropTimer: null,
+    cleanupTimer: null
+  };
+}
+
+function getOrCreateStackRoom(roomId) {
+  if (!stackRooms[roomId]) {
+    stackRooms[roomId] = createStackRoom(roomId);
+  }
+  return stackRooms[roomId];
+}
+
+function clearStackTimers(room) {
+  if (!room) return;
+  if (room.physicsInterval) { clearInterval(room.physicsInterval); room.physicsInterval = null; }
+  if (room.collapseTimeout) { clearTimeout(room.collapseTimeout); room.collapseTimeout = null; }
+  if (room.aiTimer) { clearTimeout(room.aiTimer); room.aiTimer = null; }
+  if (room.raceInterval) { clearInterval(room.raceInterval); room.raceInterval = null; }
+  if (room.aiRaceStepInterval) { clearInterval(room.aiRaceStepInterval); room.aiRaceStepInterval = null; }
+  if (room.aiRaceDropTimer) { clearTimeout(room.aiRaceDropTimer); room.aiRaceDropTimer = null; }
+  if (room.cleanupTimer) { clearTimeout(room.cleanupTimer); room.cleanupTimer = null; }
+}
+
+function serializeStackBodies(bodies) {
+  return (bodies || []).map(b => ({
+    uid: b.uid,
+    itemId: b.itemId,
+    ownerIndex: b.ownerIndex || 0,
+    x: Number(b.position.x.toFixed(1)),
+    y: Number(b.position.y.toFixed(1)),
+    a: Number(b.angle.toFixed(3))
+  }));
+}
+
+function pickRandomStackItem(excludeId) {
+  const pool = stackCatalog.ITEMS;
+  for (let i = 0; i < 6; i++) {
+    const it = pool[Math.floor(Math.random() * pool.length)];
+    if (it.id !== excludeId) return it.id;
+  }
+  return pool[0].id;
+}
+
+function broadcastStackState(roomId) {
+  const room = stackRooms[roomId];
+  if (!room) return;
+
+  const activeSeats = room.seats.length > 0 ? room.seats : room.humans;
+  const publicSeats = activeSeats.map((s, idx) => ({
+    idx,
+    id: s.id,
+    name: s.name,
+    avatar: s.avatar,
+    isAI: !!s.isAI,
+    isReady: !!s.isReady,
+    online: s.online !== false,
+    score: s.isAI ? (room.aiScore || 0) : (s.score || 0)
+  }));
+
+  const payload = {
+    roomId: room.id,
+    mode: room.mode,
+    sharedRule: room.sharedRule,
+    opponentType: room.opponentType,
+    status: room.status,
+    seats: publicSeats,
+    humanCount: room.humans.length,
+    bestCoopRecord: room.bestCoopRecord,
+    // 模式一数据
+    phase: room.phase,
+    turnIndex: room.turnIndex,
+    turnId: activeSeats[room.turnIndex]?.id || null,
+    currentItemId: room.currentItemId,
+    nextItemId: room.nextItemId,
+    aimX: room.aimX,
+    aimAngle: room.aimAngle,
+    metrics: room.metrics,
+    bodies: room.mode === 'shared' ? serializeStackBodies(room.bodies) : [],
+    // 模式二数据
+    raceSeed: room.raceSeed,
+    raceQueue: room.mode === 'race' ? room.raceQueue : [],
+    raceDuration: room.raceDuration,
+    raceRemaining: room.raceRemaining,
+    raceStates: room.raceStates,
+    // 结算
+    winnerId: room.winnerId,
+    winnerName: room.winnerName,
+    endReason: room.endReason,
+    isNewRecord: !!room.isNewRecord,
+    punishmentText: room.punishmentText || '',
+    lastWinCoins: room.lastWinCoins || 0
+  };
+
+  room.humans.forEach(h => {
+    if (!h.socketId) return;
+    io.to(h.socketId).emit('stack_state', {
+      ...payload,
+      myId: h.id
+    });
+  });
+}
+
+function startStackRound(roomId) {
+  const room = stackRooms[roomId];
+  if (!room) return;
+  if (room.opponentType === 'ai' && room.humans.length < 1) return;
+  if (room.opponentType === 'pvp' && room.humans.length < 2) return;
+
+  clearStackTimers(room);
+
+  const seats = [];
+  const p0 = room.humans[0];
+  seats.push({
+    id: p0.id,
+    socketId: p0.socketId,
+    name: p0.name,
+    avatar: p0.avatar,
+    isAI: false,
+    isReady: true,
+    online: p0.online !== false,
+    score: p0.score || 0
+  });
+
+  if (room.opponentType === 'ai') {
+    seats.push({
+      id: 'ai_bichon_stack',
+      socketId: null,
+      name: 'AI小比熊',
+      avatar: '/images/space-pet/pet-idle.png',
+      isAI: true,
+      isReady: true,
+      online: true,
+      score: room.aiScore || 0
+    });
+  } else {
+    const p1 = room.humans[1];
+    seats.push({
+      id: p1.id,
+      socketId: p1.socketId,
+      name: p1.name,
+      avatar: p1.avatar,
+      isAI: false,
+      isReady: true,
+      online: p1.online !== false,
+      score: p1.score || 0
+    });
+  }
+
+  room.seats = seats;
+  room.status = 'playing';
+  room.winnerId = null;
+  room.winnerName = null;
+  room.endReason = '';
+  room.isNewRecord = false;
+  room.punishmentText = '';
+  room.lastWinCoins = 0;
+
+  if (room.mode === 'shared') {
+    room.engine = stackCatalog.createEngine(Matter);
+    room.collisionHooked = false;
+    Matter.World.add(room.engine.world, stackCatalog.createPlatformBody(Matter));
+    room.bodies = [];
+    room.uidCounter = 1;
+    room.phase = 'aiming';
+    room.turnIndex = 0;
+    room.lastDropperIndex = 0;
+    const starterPool = ['cube', 'beam', 'heart_crate', 'ufo', 'bichon'];
+    room.currentItemId = starterPool[Math.floor(Math.random() * starterPool.length)];
+    room.nextItemId = pickRandomStackItem(room.currentItemId);
+    room.aimX = stackCatalog.PLATFORM_X;
+    room.aimAngle = 0;
+    room.metrics = stackCatalog.computeTowerMetrics(room.bodies, stackCatalog.PLATFORM_TOP_Y);
+
+    broadcastStackState(roomId);
+    scheduleStackSharedAI(roomId);
+  } else {
+    // 模式二：60秒双塔同时竞速
+    const duration = Math.max(4, Number(process.env.STACK_RACE_SECONDS) || 60);
+    room.raceDuration = duration;
+    room.raceRemaining = duration;
+    room.raceSeed = Math.floor(Math.random() * 900000) + 100000;
+    room.raceQueue = stackCatalog.createSeededItemQueue(room.raceSeed, 80);
+    room.raceStates = {};
+    seats.forEach(s => {
+      room.raceStates[s.id] = {
+        heightM: 0,
+        count: 0,
+        stability: 100,
+        collapsedCount: 0,
+        bodies: []
+      };
+    });
+
+    broadcastStackState(roomId);
+    startStackRaceLoop(roomId);
+  }
+}
+
+function finishSharedStackGame(roomId) {
+  const room = stackRooms[roomId];
+  if (!room || room.status !== 'playing') return;
+  clearStackTimers(room);
+
+  room.status = 'ended';
+  room.phase = 'ended';
+  room.humans.forEach(h => { h.isReady = false; });
+
+  const dropper = room.seats[room.lastDropperIndex] || room.seats[0];
+  const survivorIndex = 1 - room.lastDropperIndex;
+  const survivor = room.seats[survivorIndex] || room.seats[0];
+
+  // 计算塌方前成功站稳的最高有效件数（不包含引起塌方的最后一个）
+  const steadyMetrics = stackCatalog.computeTowerMetrics(room.bodies, stackCatalog.PLATFORM_TOP_Y);
+
+  if (room.sharedRule === 'coop') {
+    const finalCount = Math.max(steadyMetrics.count, room.metrics.count || 0);
+    const finalHeight = Math.max(steadyMetrics.heightM, room.metrics.heightM || 0);
+    const prevBest = room.bestCoopRecord || { count: 0, heightM: 0 };
+    if (finalHeight > prevBest.heightM || (finalHeight === prevBest.heightM && finalCount > prevBest.count)) {
+      room.bestCoopRecord = { count: finalCount, heightM: finalHeight };
+      room.isNewRecord = true;
+    }
+    room.winnerId = 'coop';
+    room.winnerName = '双人合筑纪录';
+    room.endReason = room.isNewRecord
+      ? `🎉 刷新合筑新纪录！共稳固叠加 ${finalCount} 件 · 高度 ${finalHeight.toFixed(2)}m`
+      : `🏗️ 本局合筑稳固 ${finalCount} 件 · 高度 ${finalHeight.toFixed(2)}m（最高纪录 ${room.bestCoopRecord.heightM.toFixed(2)}m）`;
+    const coins = Math.min(50, Math.max(15, 15 + finalCount * 2));
+    room.lastWinCoins = coins;
+    const rewardActor = room.humans[0];
+    if (rewardActor) {
+      syncPetRewardIfOnline(roomId, coins, rewardActor.name, rewardActor.avatar, `完成一局星际叠叠乐合筑(${finalCount}层)`);
+    }
+  } else {
+    // 对抗模式：导致塌方的玩家落败，对手获胜
+    survivor.score = (survivor.score || 0) + 1;
+    if (survivor.isAI) {
+      room.aiScore = survivor.score;
+    } else {
+      const hm = room.humans.find(h => h.id === survivor.id);
+      if (hm) hm.score = survivor.score;
+    }
+    room.winnerId = survivor.id;
+    room.winnerName = survivor.name;
+    room.endReason = `💥 ${dropper.name} 不慎触发塔身坍塌！${survivor.name} 稳健获胜（塔高 ${Math.max(steadyMetrics.heightM, room.metrics.heightM || 0).toFixed(2)}m）`;
+    room.punishmentText = STACK_PUNISHMENTS[Math.floor(Math.random() * STACK_PUNISHMENTS.length)];
+    room.lastWinCoins = 25;
+    const rewardActor = survivor.isAI ? room.humans[0] : survivor;
+    if (rewardActor) {
+      syncPetRewardIfOnline(roomId, 25, rewardActor.name, rewardActor.avatar, `完成一局星际叠叠乐对抗(${survivor.name}获胜)`);
+    }
+  }
+
+  broadcastStackState(roomId);
+}
+
+function executeSharedDrop(roomId, seatIndex, rawPayload) {
+  const room = stackRooms[roomId];
+  if (!room || room.status !== 'playing' || room.mode !== 'shared') {
+    return { ok: false, error: '当前不在轮流叠塔阶段' };
+  }
+  if (room.phase !== 'aiming') {
+    return { ok: false, error: '上一个物件还在下落稳定中，请稍候~' };
+  }
+  if (seatIndex !== room.turnIndex) {
+    return { ok: false, error: '还没轮到你投放哦~' };
+  }
+
+  const rawX = Number(rawPayload && rawPayload.x);
+  const rawAngle = Number(rawPayload && rawPayload.angle);
+  const clampedX = Math.max(60, Math.min(stackCatalog.WORLD_W - 60, Number.isFinite(rawX) ? rawX : room.aimX));
+  const clampedAngle = Number.isFinite(rawAngle) ? rawAngle : room.aimAngle;
+
+  room.aimX = clampedX;
+  room.aimAngle = clampedAngle;
+  room.phase = 'dropping';
+  room.lastDropperIndex = seatIndex;
+
+  const topY = room.metrics ? room.metrics.topY : stackCatalog.PLATFORM_TOP_Y;
+  const spawnY = Math.min(350, topY - 135);
+  const body = stackCatalog.createMatterBody(Matter, room.currentItemId, clampedX, spawnY, clampedAngle);
+  body.uid = room.uidCounter++;
+  body.ownerIndex = seatIndex;
+  body.hasCollided = false;
+  if (!room.collisionHooked) {
+    room.collisionHooked = true;
+    Matter.Events.on(room.engine, 'collisionStart', (ev) => {
+      for (const pair of ev.pairs) {
+        if (pair.bodyA && pair.bodyA.parent) pair.bodyA.parent.hasCollided = true;
+        if (pair.bodyB && pair.bodyB.parent) pair.bodyB.parent.hasCollided = true;
+      }
+    });
+  }
+  room.bodies.push(body);
+  Matter.World.add(room.engine.world, body);
+
+  io.to(stackChannel(roomId)).emit('stack_drop_start', {
+    uid: body.uid,
+    itemId: body.itemId,
+    ownerIndex: seatIndex,
+    x: clampedX,
+    y: spawnY,
+    angle: clampedAngle
+  });
+
+  if (room.physicsInterval) clearInterval(room.physicsInterval);
+  let ticks = 0;
+  let calmFrames = 0;
+
+  room.physicsInterval = setInterval(() => {
+    const cur = stackRooms[roomId];
+    if (!cur || cur.status !== 'playing' || cur.mode !== 'shared') {
+      clearInterval(room.physicsInterval);
+      room.physicsInterval = null;
+      return;
+    }
+
+    Matter.Engine.update(cur.engine, 1000 / 60);
+    ticks++;
+
+    // 检查是否有任何物件掉出悬浮平台深渊
+    let collapsed = false;
+    for (const b of cur.bodies) {
+      if (b.position.y > stackCatalog.FALL_Y || Math.abs(b.position.x - stackCatalog.PLATFORM_X) > stackCatalog.FALL_MAX_DX) {
+        collapsed = true;
+        break;
+      }
+    }
+
+    if (collapsed && cur.phase !== 'collapsing') {
+      cur.phase = 'collapsing';
+      io.to(stackChannel(roomId)).emit('stack_collapse', {
+        dropperIndex: cur.lastDropperIndex,
+        dropperName: cur.seats[cur.lastDropperIndex]?.name || '玩家'
+      });
+      if (cur.collapseTimeout) clearTimeout(cur.collapseTimeout);
+      cur.collapseTimeout = setTimeout(() => {
+        finishSharedStackGame(roomId);
+      }, 900);
+    }
+
+    if (ticks % 2 === 0 || cur.phase === 'collapsing') {
+      const m = stackCatalog.computeTowerMetrics(cur.bodies, stackCatalog.PLATFORM_TOP_Y);
+      if (cur.phase !== 'collapsing') cur.metrics = m;
+      io.to(stackChannel(roomId)).emit('stack_frame', {
+        bodies: serializeStackBodies(cur.bodies),
+        metrics: m,
+        phase: cur.phase
+      });
+    }
+
+    // 稳固检测（最少落下 40 帧且非塌方状态；最长 260 帧超时保护确保不卡死）
+    if (cur.phase === 'dropping' && ticks >= 40) {
+      let allCalm = true;
+      for (const b of cur.bodies) {
+        const spd = Math.hypot(b.velocity.x, b.velocity.y);
+        if (spd > 0.24 || Math.abs(b.angularVelocity) > 0.022) {
+          allCalm = false;
+          break;
+        }
+      }
+      if (allCalm) calmFrames++;
+      else calmFrames = 0;
+
+      if (calmFrames >= 24 || ticks >= 260) {
+        clearInterval(cur.physicsInterval);
+        cur.physicsInterval = null;
+
+        // 抹平残余微小抖动并确保计入高度统计
+        cur.bodies.forEach(b => {
+          b.hasCollided = true;
+          Matter.Body.setVelocity(b, { x: 0, y: 0 });
+          Matter.Body.setAngularVelocity(b, 0);
+        });
+
+        cur.metrics = stackCatalog.computeTowerMetrics(cur.bodies, stackCatalog.PLATFORM_TOP_Y);
+        if (cur.sharedRule === 'coop' && (cur.metrics.heightM > cur.bestCoopRecord.heightM || (cur.metrics.heightM === cur.bestCoopRecord.heightM && cur.metrics.count > cur.bestCoopRecord.count))) {
+          cur.bestCoopRecord = { count: cur.metrics.count, heightM: cur.metrics.heightM };
+        }
+
+        cur.phase = 'aiming';
+        cur.turnIndex = 1 - cur.turnIndex;
+        cur.currentItemId = cur.nextItemId;
+        cur.nextItemId = pickRandomStackItem(cur.currentItemId);
+        cur.aimX = stackCatalog.PLATFORM_X;
+        cur.aimAngle = 0;
+
+        io.to(stackChannel(roomId)).emit('stack_settled', {
+          metrics: cur.metrics,
+          nextTurnIndex: cur.turnIndex
+        });
+
+        broadcastStackState(roomId);
+        scheduleStackSharedAI(roomId);
+      }
+    }
+  }, 16);
+
+  return { ok: true };
+}
+
+function scheduleStackSharedAI(roomId) {
+  const room = stackRooms[roomId];
+  if (!room || room.status !== 'playing' || room.mode !== 'shared' || room.phase !== 'aiming') return;
+  const seat = room.seats[room.turnIndex];
+  if (!seat || !seat.isAI) return;
+
+  if (room.aiTimer) clearTimeout(room.aiTimer);
+  const scale = Math.max(0.15, Number(process.env.STACK_ANIM_SCALE) || 1);
+  room.aiTimer = setTimeout(() => {
+    const cur = stackRooms[roomId];
+    if (!cur || cur.status !== 'playing' || cur.phase !== 'aiming') return;
+    const seatIdx = cur.turnIndex;
+    const aiSeat = cur.seats[seatIdx];
+    if (!aiSeat || !aiSeat.isAI) return;
+
+    // 计算当前塔顶刚体的 X 坐标作为智能瞄准基准
+    let targetX = stackCatalog.PLATFORM_X;
+    if (cur.bodies.length > 0) {
+      let topBody = cur.bodies[0];
+      for (const b of cur.bodies) {
+        if (b.position.y < topBody.position.y) topBody = b;
+      }
+      targetX = topBody.position.x;
+    }
+    const jitter = (Math.random() - 0.5) * Math.min(26, 6 + cur.bodies.length * 1.6);
+    const finalX = Math.max(95, Math.min(stackCatalog.WORLD_W - 95, targetX + jitter));
+    const finalAngle = cur.currentItemId === 'beam' || cur.currentItemId === 'bone' ? 0 : (Math.random() - 0.5) * 0.08;
+
+    cur.aimX = finalX;
+    cur.aimAngle = finalAngle;
+    io.to(stackChannel(roomId)).emit('stack_aim_sync', { x: finalX, angle: finalAngle, shooterId: aiSeat.id });
+
+    if (Math.random() < 0.65) {
+      const quips = ['小比熊屏住呼吸落块啦~ 🐾', '慢慢对齐重心…别晃呀！', '这下稳稳的！✨', '有点紧张了汪~ 😅'];
+      io.to(stackChannel(roomId)).emit('stack_reaction', {
+        sender: aiSeat.name,
+        avatar: aiSeat.avatar,
+        isAI: true,
+        emoji: '🐶',
+        text: quips[Math.floor(Math.random() * quips.length)]
+      });
+    }
+
+    cur.aiTimer = setTimeout(() => {
+      executeSharedDrop(roomId, seatIdx, { x: finalX, angle: finalAngle });
+    }, Math.round(350 * scale));
+  }, Math.round(720 * scale));
+}
+
+function startStackRaceLoop(roomId) {
+  const room = stackRooms[roomId];
+  if (!room || room.mode !== 'race') return;
+
+  // 若选择对战 AI 小比熊，启动服务端真实 Matter 引擎模拟 AI 高塔
+  if (room.opponentType === 'ai') {
+    const aiSeat = room.seats[1];
+    const resetAiRaceBoard = () => {
+      room.aiRaceEngine = stackCatalog.createEngine(Matter);
+      Matter.World.add(room.aiRaceEngine.world, stackCatalog.createPlatformBody(Matter));
+      room.aiRaceBodies = [];
+      room.aiRaceUid = 1;
+    };
+    resetAiRaceBoard();
+
+    const dropNextAiBlock = () => {
+      const cur = stackRooms[roomId];
+      if (!cur || cur.status !== 'playing' || cur.mode !== 'race') return;
+      const itemId = cur.raceQueue[cur.aiRaceCursor % cur.raceQueue.length] || 'cube';
+      cur.aiRaceCursor++;
+      const m = stackCatalog.computeTowerMetrics(cur.aiRaceBodies, stackCatalog.PLATFORM_TOP_Y);
+      let baseX = stackCatalog.PLATFORM_X;
+      if (cur.aiRaceBodies.length > 0) {
+        let topB = cur.aiRaceBodies[0];
+        for (const b of cur.aiRaceBodies) if (b.position.y < topB.position.y) topB = b;
+        baseX = topB.position.x;
+      }
+      const dx = (Math.random() - 0.5) * Math.min(28, 7 + cur.aiRaceBodies.length * 1.9);
+      const x = Math.max(95, Math.min(stackCatalog.WORLD_W - 95, baseX + dx));
+      const y = Math.min(350, m.topY - 110);
+      const b = stackCatalog.createMatterBody(Matter, itemId, x, y, 0);
+      b.uid = cur.aiRaceUid++;
+      b.ownerIndex = 1;
+      cur.aiRaceBodies.push(b);
+      Matter.World.add(cur.aiRaceEngine.world, b);
+
+      const delay = Math.max(700, Math.round(1550 * (Number(process.env.STACK_ANIM_SCALE) || 1)));
+      cur.aiRaceDropTimer = setTimeout(dropNextAiBlock, delay);
+    };
+    room.aiRaceDropTimer = setTimeout(dropNextAiBlock, 600);
+
+    let aiTickCount = 0;
+    room.aiRaceStepInterval = setInterval(() => {
+      const cur = stackRooms[roomId];
+      if (!cur || cur.status !== 'playing' || cur.mode !== 'race') {
+        clearInterval(room.aiRaceStepInterval);
+        room.aiRaceStepInterval = null;
+        return;
+      }
+      Matter.Engine.update(cur.aiRaceEngine, 1000 / 30);
+      aiTickCount++;
+
+      // 检测 AI 塔是否塌方
+      let collapsed = false;
+      for (const b of cur.aiRaceBodies) {
+        if (b.position.y > stackCatalog.FALL_Y || Math.abs(b.position.x - stackCatalog.PLATFORM_X) > stackCatalog.FALL_MAX_DX) {
+          collapsed = true;
+          break;
+        }
+      }
+      if (collapsed) {
+        cur.aiRaceCollapsed++;
+        resetAiRaceBoard();
+      }
+
+      if (aiTickCount % 4 === 0 && aiSeat) {
+        const m = stackCatalog.computeTowerMetrics(cur.aiRaceBodies, stackCatalog.PLATFORM_TOP_Y);
+        const st = {
+          heightM: m.heightM,
+          count: m.count,
+          stability: m.stability,
+          collapsedCount: cur.aiRaceCollapsed,
+          bodies: serializeStackBodies(cur.aiRaceBodies)
+        };
+        cur.raceStates[aiSeat.id] = st;
+        io.to(stackChannel(roomId)).emit('stack_race_peer', {
+          seatId: aiSeat.id,
+          state: st
+        });
+      }
+    }, 33);
+  }
+
+  room.raceInterval = setInterval(() => {
+    const cur = stackRooms[roomId];
+    if (!cur || cur.status !== 'playing' || cur.mode !== 'race') {
+      clearInterval(room.raceInterval);
+      room.raceInterval = null;
+      return;
+    }
+
+    cur.raceRemaining = Math.max(0, cur.raceRemaining - 1);
+    io.to(stackChannel(roomId)).emit('stack_race_tick', {
+      remaining: cur.raceRemaining,
+      duration: cur.raceDuration
+    });
+
+    if (cur.raceRemaining <= 0) {
+      clearStackTimers(cur);
+      cur.status = 'ended';
+      cur.humans.forEach(h => { h.isReady = false; });
+
+      const s0 = cur.seats[0];
+      const s1 = cur.seats[1];
+      const st0 = cur.raceStates[s0.id] || { heightM: 0, count: 0, collapsedCount: 0 };
+      const st1 = cur.raceStates[s1.id] || { heightM: 0, count: 0, collapsedCount: 0 };
+
+      let winner = null;
+      if (st0.heightM > st1.heightM) winner = s0;
+      else if (st1.heightM > st0.heightM) winner = s1;
+      else if (st0.count > st1.count) winner = s0;
+      else if (st1.count > st0.count) winner = s1;
+      else if (st0.collapsedCount < st1.collapsedCount) winner = s0;
+      else if (st1.collapsedCount < st0.collapsedCount) winner = s1;
+
+      if (winner) {
+        winner.score = (winner.score || 0) + 1;
+        if (winner.isAI) cur.aiScore = winner.score;
+        else {
+          const hm = cur.humans.find(h => h.id === winner.id);
+          if (hm) hm.score = winner.score;
+        }
+        cur.winnerId = winner.id;
+        cur.winnerName = winner.name;
+        cur.endReason = `⏱️ 时间到！${winner.name} 以 ${Math.max(st0.heightM, st1.heightM).toFixed(2)}m（${winner === s0 ? st0.count : st1.count}件）高塔赢得竞速！`;
+        cur.punishmentText = STACK_PUNISHMENTS[Math.floor(Math.random() * STACK_PUNISHMENTS.length)];
+      } else {
+        cur.winnerId = 'tie';
+        cur.winnerName = '默契平局';
+        cur.endReason = `💞 太有默契啦！双方都叠到了 ${st0.heightM.toFixed(2)}m 高度，平分秋色！`;
+      }
+
+      cur.lastWinCoins = 25;
+      const rewardActor = cur.humans[0];
+      if (rewardActor) {
+        syncPetRewardIfOnline(roomId, 25, rewardActor.name, rewardActor.avatar, `完成一局星际叠叠乐60秒竞速`);
+      }
+
+      broadcastStackState(roomId);
+    }
+  }, 1000);
 }
 
 // 房间状态数据 (你画我猜)
@@ -2761,6 +3421,186 @@ io.on('connection', (socket) => {
     }
   });
 
+  // ==================== 星际物件叠叠乐 Socket 交互 ====================
+  let userStackRoom = null;
+  let userStackName = null;
+  let userStackAvatar = null;
+
+  socket.on('stack_join', ({ room, name, avatar }) => {
+    const nextRoom = (room || 'sweet520').trim() || 'sweet520';
+    const nextName = (name || '神秘建筑师').trim() || '神秘建筑师';
+    const nextAvatar = avatar || '🐱';
+
+    if (userStackRoom && userStackRoom !== nextRoom) {
+      socket.leave(stackChannel(userStackRoom));
+    }
+
+    userStackRoom = nextRoom;
+    userStackName = nextName;
+    userStackAvatar = nextAvatar;
+    socket.join(stackChannel(userStackRoom));
+
+    const sRoom = getOrCreateStackRoom(userStackRoom);
+    if (sRoom.cleanupTimer) {
+      clearTimeout(sRoom.cleanupTimer);
+      sRoom.cleanupTimer = null;
+    }
+
+    const existingHuman = sRoom.humans.find(h => h.name === userStackName);
+    if (existingHuman) {
+      existingHuman.socketId = socket.id;
+      existingHuman.avatar = userStackAvatar;
+      existingHuman.online = true;
+      const seatMatch = sRoom.seats.find(s => s.id === existingHuman.id);
+      if (seatMatch) {
+        seatMatch.socketId = socket.id;
+        seatMatch.avatar = userStackAvatar;
+        seatMatch.online = true;
+      }
+      if (sRoom.status === 'playing') {
+        io.to(stackChannel(userStackRoom)).emit('stack_partner_status', {
+          name: userStackName,
+          online: true
+        });
+      }
+    } else {
+      const humanId = `stack_${userStackName}`;
+      const newHuman = {
+        id: humanId,
+        socketId: socket.id,
+        name: userStackName,
+        avatar: userStackAvatar,
+        isReady: false,
+        score: 0,
+        online: true
+      };
+      if (sRoom.humans.length >= 2) {
+        sRoom.humans[1] = newHuman;
+      } else {
+        sRoom.humans.push(newHuman);
+      }
+    }
+
+    broadcastStackState(userStackRoom);
+  });
+
+  socket.on('stack_set_mode', ({ mode, sharedRule, opponentType }) => {
+    if (!userStackRoom || !stackRooms[userStackRoom]) return;
+    const sRoom = stackRooms[userStackRoom];
+
+    if (sRoom.status === 'playing' || sRoom.status === 'ended') {
+      clearStackTimers(sRoom);
+      sRoom.status = 'waiting';
+      sRoom.phase = 'aiming';
+      sRoom.seats = [];
+      sRoom.bodies = [];
+      sRoom.collisionHooked = false;
+    }
+
+    if (mode === 'shared' || mode === 'race') sRoom.mode = mode;
+    if (sharedRule === 'battle' || sharedRule === 'coop') sRoom.sharedRule = sharedRule;
+    if (opponentType === 'pvp' || opponentType === 'ai') sRoom.opponentType = opponentType;
+
+    sRoom.humans.forEach(h => { h.isReady = false; });
+    broadcastStackState(userStackRoom);
+  });
+
+  socket.on('stack_ready', () => {
+    if (!userStackRoom || !stackRooms[userStackRoom]) return;
+    const sRoom = stackRooms[userStackRoom];
+    if (sRoom.status !== 'waiting' && sRoom.status !== 'ended') return;
+
+    const human = sRoom.humans.find(h => h.socketId === socket.id || h.name === userStackName);
+    if (!human) return;
+
+    if (sRoom.opponentType === 'ai') {
+      human.isReady = true;
+      startStackRound(userStackRoom);
+      return;
+    }
+
+    human.isReady = !human.isReady;
+    if (sRoom.humans.length >= 2 && sRoom.humans[0].isReady && sRoom.humans[1].isReady) {
+      startStackRound(userStackRoom);
+    } else {
+      broadcastStackState(userStackRoom);
+    }
+  });
+
+  socket.on('stack_aim', ({ x, angle }) => {
+    if (!userStackRoom || !stackRooms[userStackRoom]) return;
+    const sRoom = stackRooms[userStackRoom];
+    if (sRoom.status !== 'playing' || sRoom.mode !== 'shared' || sRoom.phase !== 'aiming') return;
+    const curSeat = sRoom.seats[sRoom.turnIndex];
+    if (!curSeat || curSeat.isAI || curSeat.name !== userStackName) return;
+
+    const clampedX = Math.max(60, Math.min(stackCatalog.WORLD_W - 60, Number(x) || stackCatalog.PLATFORM_X));
+    const clampedAngle = Number(angle) || 0;
+    sRoom.aimX = clampedX;
+    sRoom.aimAngle = clampedAngle;
+
+    socket.to(stackChannel(userStackRoom)).emit('stack_aim_sync', {
+      shooterId: curSeat.id,
+      x: clampedX,
+      angle: clampedAngle
+    });
+  });
+
+  socket.on('stack_drop', (payload) => {
+    if (!userStackRoom || !stackRooms[userStackRoom]) return;
+    const sRoom = stackRooms[userStackRoom];
+    const seatIdx = sRoom.seats.findIndex(s => !s.isAI && (s.socketId === socket.id || s.name === userStackName));
+    if (seatIdx === -1) return;
+
+    const res = executeSharedDrop(userStackRoom, seatIdx, payload);
+    if (!res.ok) {
+      socket.emit('stack_error', { msg: res.error || '暂时不能投放哦~' });
+    }
+  });
+
+  socket.on('stack_race_sync', (statePayload) => {
+    if (!userStackRoom || !stackRooms[userStackRoom]) return;
+    const sRoom = stackRooms[userStackRoom];
+    if (sRoom.status !== 'playing' || sRoom.mode !== 'race') return;
+    const mySeat = sRoom.seats.find(s => !s.isAI && (s.socketId === socket.id || s.name === userStackName));
+    if (!mySeat) return;
+
+    const cleanState = {
+      heightM: Math.max(0, Number(statePayload && statePayload.heightM) || 0),
+      count: Math.max(0, Math.round(Number(statePayload && statePayload.count) || 0)),
+      stability: Math.max(0, Math.min(100, Math.round(Number(statePayload && statePayload.stability) || 100))),
+      collapsedCount: Math.max(0, Math.round(Number(statePayload && statePayload.collapsedCount) || 0)),
+      bodies: Array.isArray(statePayload && statePayload.bodies) ? statePayload.bodies.slice(0, 80) : []
+    };
+
+    sRoom.raceStates[mySeat.id] = cleanState;
+    socket.to(stackChannel(userStackRoom)).emit('stack_race_peer', {
+      seatId: mySeat.id,
+      state: cleanState
+    });
+  });
+
+  socket.on('stack_reaction', ({ emoji, text }) => {
+    if (!userStackRoom || !stackRooms[userStackRoom]) return;
+    io.to(stackChannel(userStackRoom)).emit('stack_reaction', {
+      sender: userStackName || '玩家',
+      avatar: userStackAvatar || '🐱',
+      isAI: false,
+      emoji: String(emoji || '🧱').slice(0, 8),
+      text: String(text || '').slice(0, 24)
+    });
+  });
+
+  socket.on('stack_restart', () => {
+    if (!userStackRoom || !stackRooms[userStackRoom]) return;
+    const sRoom = stackRooms[userStackRoom];
+    if (sRoom.opponentType === 'ai' && sRoom.humans.length >= 1) {
+      startStackRound(userStackRoom);
+    } else if (sRoom.opponentType === 'pvp' && sRoom.humans.length >= 2) {
+      startStackRound(userStackRoom);
+    }
+  });
+
   // 断开连接
   socket.on('disconnect', () => {
     console.log(`玩家离开: ${userName || userGomokuName || userPetName || userDdzName || socket.id}`);
@@ -2877,6 +3717,44 @@ io.on('connection', (socket) => {
               if (cur && cur.humans.every(h => h.online === false)) {
                 clearDdzAiTimer(cur);
                 delete ddzRooms[roomKey];
+              }
+            }, 30000);
+          }
+        }
+      }
+    }
+
+    if (userStackRoom && stackRooms[userStackRoom]) {
+      const sRoom = stackRooms[userStackRoom];
+      const leaver = sRoom.humans.find(h => h.socketId === socket.id);
+      if (leaver) {
+        if (sRoom.status === 'waiting') {
+          sRoom.humans = sRoom.humans.filter(h => h.socketId !== socket.id);
+          sRoom.humans.forEach(h => { h.isReady = false; });
+          broadcastStackState(userStackRoom);
+          if (sRoom.humans.length === 0) {
+            clearStackTimers(sRoom);
+            delete stackRooms[userStackRoom];
+          }
+        } else {
+          leaver.online = false;
+          const seatMatch = sRoom.seats.find(s => s.id === leaver.id);
+          if (seatMatch) seatMatch.online = false;
+
+          io.to(stackChannel(userStackRoom)).emit('stack_partner_status', {
+            name: leaver.name,
+            online: false
+          });
+          broadcastStackState(userStackRoom);
+
+          if (sRoom.humans.every(h => h.online === false)) {
+            const roomKey = userStackRoom;
+            if (sRoom.cleanupTimer) clearTimeout(sRoom.cleanupTimer);
+            sRoom.cleanupTimer = setTimeout(() => {
+              const cur = stackRooms[roomKey];
+              if (cur && cur.humans.every(h => h.online === false)) {
+                clearStackTimers(cur);
+                delete stackRooms[roomKey];
               }
             }, 30000);
           }

@@ -364,12 +364,18 @@ body {
   color: #ffffff;
 }
 
+.mod-coral {
+  background: linear-gradient(155deg, #ff3e7f 0%, #c81154 100%);
+  color: #ffffff;
+}
+
 .mod-obsidian {
   background: linear-gradient(155deg, #242731 0%, #101218 100%);
   color: #ffffff;
 }
 
 .mod-purple .mod-num { color: #38bdf8; }
+.mod-coral .mod-num { color: #fde047; }
 .mod-obsidian .mod-num { color: var(--accent-lime); }
 
 .mod-head {
@@ -480,6 +486,7 @@ body {
 .mod-mint .mod-btn { background: rgba(255, 255, 255, 0.92); color: #0a6e48; }
 .mod-yellow .mod-btn { background: #ffd60a; color: #111317; }
 .mod-purple .mod-btn { background: rgba(255, 255, 255, 0.94); color: #3b28cc; }
+.mod-coral .mod-btn { background: rgba(255, 255, 255, 0.94); color: #be123c; }
 .mod-obsidian .mod-btn {
   background: var(--accent-lime);
   color: #111317;

@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>星际物件叠叠乐 // STACK_UNIT.06</title>
+  <link rel="stylesheet" href="/css/stack.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧱</text></svg>" />
+</head>
+<body>
+  <div class="viewport-wrap">
+    <main class="te-stack-shell" id="stackShell" data-mode="shared">
+      <div class="shell-screws" aria-hidden="true"></div>
+
+      <!-- 顶部工业遥测条 -->
+      <div class="sys-strip">
+        <span>TE-OPERATOR // GRID_12x24 // STACK_UNIT.06</span>
+        <span id="sysStackStatus">MODE: SHARED // MATTER.JS: READY</span>
+      </div>
+
+      <!-- 1. 顶部硬件导航铭牌 -->
+      <header class="top-nav">
+        <div class="nav-group">
+          <a href="/" class="hw-tag holo screws" id="homeNavBtn" title="返回专属小世界首页">
+            <span>🏠</span>
+            <span>首页</span>
+          </a>
+          <button type="button" class="hw-tag blue screws" id="roomCopyBtn" title="复制邀请链接给对方">
+            <span>🔗</span>
+            <span id="roomNameDisplay">房间: sweet520</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <button type="button" class="hw-tag magenta screws" id="modeBadge" title="打开模式与准备大厅">
+            <span id="modeBadgeIcon">🧱</span>
+            <span id="modeBadgeText">轮流叠塔</span>
+          </button>
+          <button type="button" class="hw-tag silver screws" id="soundBtn" title="开启或关闭物理音效">
+            <span id="soundBtnIcon">🔊</span>
+            <span class="hide-xs">音效</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 2. 三段式双人对战/合筑遥测面板 -->
+      <section class="vs-dashboard screws" id="vsDashboard">
+        <div class="seat-slot left" id="seat0Slot">
+          <div class="seat-avatar" id="seat0Avatar">🐱</div>
+          <div class="seat-meta">
+            <div class="seat-name" id="seat0Name">玩家 1</div>
+            <div class="seat-sub">
+              <span class="stat-badge" id="seat0Stat">0 胜</span>
+              <span class="turn-tag" id="seat0TurnTag" style="display:none;">投放中</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="score-center-pod">
+          <div class="led-col" aria-hidden="true">
+            <span class="led on"></span><span class="led on"></span><span class="led"></span>
+          </div>
+          <div class="center-readout">
+            <span class="turn-pill" id="turnLedPill">等待开局</span>
+            <span class="center-num" id="centerMetricMain">0 : 0</span>
+          </div>
+          <div class="led-col" aria-hidden="true">
+            <span class="led on"></span><span class="led"></span><span class="led"></span>
+          </div>
+        </div>
+
+        <div class="seat-slot right" id="seat1Slot">
+          <div class="seat-avatar" id="seat1Avatar">🐶</div>
+          <div class="seat-meta">
+            <div class="seat-name" id="seat1Name">等待加入...</div>
+            <div class="seat-sub">
+              <span class="turn-tag" id="seat1TurnTag" style="display:none;">投放中</span>
+              <span class="stat-badge" id="seat1Stat">0 胜</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 核心工作区 -->
+      <div class="workspace" id="stackWorkspace">
+        <!-- 左/主栏：主塔视窗 + 底部实体操作键 -->
+        <section class="main-stage-col">
+          <!-- 状态提示条 -->
+          <div class="notice-bar">
+            <span class="notice-pill" id="noticeModePill">轮流叠塔</span>
+            <span class="notice-text" id="stackNoticeText">拖动调整落点，点击【⬇ 投放】稳稳放下！</span>
+            <span class="stability-chip" id="stabilityChip">稳定 100%</span>
+          </div>
+
+          <!-- 3px 彩虹镭射框 + 拉丝金属刻度内框主塔视窗 -->
+          <div class="tower-frame">
+            <div class="tower-bezel screws">
+              <div class="tower-rulers" aria-hidden="true">
+                <span class="ruler-top"></span>
+                <span class="ruler-right"></span>
+              </div>
+
+              <div class="tower-viewport" id="towerViewport">
+                <div class="reaction-layer" id="reactionLayer"></div>
+
+                <!-- 视窗左上角 HUD：实时高度 & 件数 -->
+                <div class="viewport-hud-left">
+                  <div class="hud-glass-chip">
+                    <span class="hud-label">HEIGHT</span>
+                    <strong id="hudHeightVal">0.00m</strong>
+                    <span class="hud-sep">·</span>
+                    <strong id="hudCountVal">0 件</strong>
+                  </div>
+                </div>
+
+                <!-- 视窗右上角 HUD：模式一下显示 NEXT 预览 + 快捷互动触发；模式二手机下显示对手实时 PiP -->
+                <div class="viewport-hud-right">
+                  <div class="next-mini-pod" id="mobileNextPod" title="下一个待落物件">
+                    <span class="next-label">NEXT</span>
+                    <canvas id="mobileNextCanvas" width="56" height="56"></canvas>
+                  </div>
+
+                  <div class="pip-peer-card" id="pipPeerCard" style="display:none;">
+                    <div class="pip-head">
+                      <span id="pipPeerName">对手</span>
+                      <strong id="pipPeerHeight">0.00m</strong>
+                    </div>
+                    <canvas id="pipPeerCanvas" width="160" height="216"></canvas>
+                  </div>
+                </div>
+
+                <canvas id="stackCanvas" width="460" height="620"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部拉丝金属实体按键底座 -->
+          <section class="control-dock screws">
+            <div class="dock-vent-bar" aria-hidden="true">
+              <div class="vent-slots"></div>
+              <span class="dock-code">TE-STACK CONTROLLER // HOLD/TAP</span>
+              <div class="speaker-dots"></div>
+            </div>
+
+            <div class="control-keys">
+              <button type="button" class="hw-key blue" id="btnRotateLeft" title="逆时针旋转 15° (Q / ↑)">
+                <span class="k-main">↺ 左旋</span>
+                <span class="k-sub">// -15°</span>
+              </button>
+              <button type="button" class="hw-key yellow" id="btnResetAngle" title="角度归零 (R)">
+                <span class="k-main">📐 回正</span>
+                <span class="k-sub">// 0°</span>
+              </button>
+              <button type="button" class="hw-key orange key-drop" id="btnDrop" title="投放当前物件 (Space / 双击)">
+                <span class="k-main">⬇ 投放物件</span>
+                <span class="k-sub">// DROP</span>
+              </button>
+              <button type="button" class="hw-key mint" id="btnRotateRight" title="顺时针旋转 15° (E / ↓)">
+                <span class="k-main">↻ 右旋</span>
+                <span class="k-sub">// +15°</span>
+              </button>
+            </div>
+          </section>
+        </section>
+
+        <!-- 右/侧栏：模式二为对手实时大塔视窗；模式一在平板/PC为物件预告+稳定仪+互动贴纸 -->
+        <aside class="side-col" id="sideCol">
+          <!-- A. 模式二专属：对手实时高塔独立视窗（iPad / PC 并排展示） -->
+          <div class="peer-stage-panel" id="peerStagePanel" style="display:none;">
+            <div class="tower-frame peer-frame">
+              <div class="tower-bezel screws">
+                <div class="tower-viewport peer-viewport">
+                  <div class="viewport-hud-left">
+                    <div class="hud-glass-chip peer-chip">
+                      <span id="peerBoardTitle">对手高塔</span>
+                      <span class="hud-sep">·</span>
+                      <strong id="peerHeightVal">0.00m</strong>
+                      <span class="hud-sep">·</span>
+                      <strong id="peerCountVal">0 件</strong>
+                    </div>
+                  </div>
+                  <canvas id="peerStackCanvas" width="460" height="620"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- B. 公共侧边遥测面板：下个物件预告 + 快捷互动贴纸 + 物理说明 -->
+          <div class="telemetry-side-card screws" id="telemetrySideCard">
+            <div class="side-card-head">
+              <span class="side-tag">[ TELEMETRY // RADAR ]</span>
+              <span class="side-sub" id="bestRecordLabel">合筑纪录: 0.00m</span>
+            </div>
+
+            <div class="preview-box">
+              <div class="preview-canvas-wrap">
+                <canvas id="sideNextCanvas" width="110" height="110"></canvas>
+              </div>
+              <div class="preview-info">
+                <div class="preview-kicker">即将登场 // NEXT ITEM</div>
+                <div class="preview-name" id="nextItemName">机甲魔方</div>
+                <div class="preview-tip" id="nextItemTip">方正稳固，最佳黄金承重地基块</div>
+              </div>
+            </div>
+
+            <div class="stability-meter-box">
+              <div class="meter-row">
+                <span>塔身稳定度</span>
+                <strong id="sideStabilityVal">100%</strong>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill" id="sideStabilityBar" style="width:100%;"></div>
+              </div>
+            </div>
+
+            <div class="reaction-box">
+              <div class="meter-row">
+                <span>快捷互动 // REACTION</span>
+              </div>
+              <div class="react-chips-grid">
+                <button type="button" class="react-chip" data-emoji="👏" data-text="好稳呀！">👏 好稳</button>
+                <button type="button" class="react-chip" data-emoji="💓" data-text="心跳加速了！">💓 紧张</button>
+                <button type="button" class="react-chip" data-emoji="😱" data-text="歪啦歪啦快扶住！">😱 歪了</button>
+                <button type="button" class="react-chip" data-emoji="🐶" data-text="小比熊加油冲！">🐶 冲呀</button>
+              </div>
+            </div>
+
+            <div class="stability-meter-box" style="gap:4px;">
+              <div class="meter-row"><span>操控提示 // CONTROLS</span></div>
+              <div class="preview-tip">🖱️ 拖动或 ←/→ 移动落点，Q/E 旋转角度，点击【投放】或按空格键落块。</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===================================================================
+       独立弹窗 1：双模式选择与准备开局弹窗（#modal-stack-lobby）
+       =================================================================== -->
+  <div class="modal-backdrop open" id="modal-stack-lobby">
+    <div class="modal-frame">
+      <div class="modal-card screws">
+        <div class="modal-top-bar">
+          <div class="modal-top-left">
+            <a href="/" class="hw-tag holo screws modal-home-chip" title="返回专属小世界首页">🏠 首页</a>
+            <span class="te-code-chip">[ TE-MODULE // STACK.06 ]</span>
+          </div>
+          <div class="ready-players-list" id="stackReadyList"></div>
+          <button type="button" class="hw-tag silver modal-close-x" id="closeStackLobbyBtn" style="display:none;" title="关闭">✕</button>
+        </div>
+
+        <div class="lobby-head">
+          <h2 class="modal-heading">星际物件叠叠乐 · 物理堆叠</h2>
+          <div class="modal-en-sub">[ INTERSTELLAR STACKING // SHARED TOWER &amp; TWIN RACE ]</div>
+          <p class="modal-desc" id="stackLobbyTip">基于 Matter.js 刚体物理引擎，堆得越高越晃越心跳！选好模式即可开始～</p>
+        </div>
+
+        <div class="mode-grid">
+          <!-- 模式 01：轮流叠同一座塔 -->
+          <div class="mode-box active" id="stackModeSharedBtn" role="button" tabindex="0">
+            <div class="mode-box-main">
+              <span class="mode-pill-tag is-active">ACTIVE // 选中</span>
+              <div class="mode-title-row">
+                <span class="mode-num">01</span>
+                <div class="mode-text-col">
+                  <span class="mode-name">轮流叠同一座塔</span>
+                  <span class="mode-sub">你一砖我一瓦 · 越往上越紧张</span>
+                </div>
+              </div>
+              <!-- 子规则选择 -->
+              <div class="subrule-row" id="sharedRuleRow">
+                <button type="button" class="subrule-chip active" id="ruleBattleBtn" data-rule="battle">⚔️ 谁塌谁输</button>
+                <button type="button" class="subrule-chip" id="ruleCoopBtn" data-rule="coop">🏗️ 合筑冲纪录</button>
+              </div>
+            </div>
+            <img class="mode-art" src="/images/home/icon_stack.png" alt="轮流叠塔" />
+          </div>
+
+          <!-- 模式 02：60秒双塔同时竞速 -->
+          <div class="mode-box" id="stackModeRaceBtn" role="button" tabindex="0">
+            <div class="mode-box-main">
+              <span class="mode-pill-tag">SELECTABLE</span>
+              <div class="mode-title-row">
+                <span class="mode-num is-mint">02</span>
+                <div class="mode-text-col">
+                  <span class="mode-name">双塔同时竞速（60s）</span>
+                  <span class="mode-sub">公平同序物件 · 实时互看比谁高</span>
+                </div>
+              </div>
+            </div>
+            <img class="mode-art is-pet" src="/images/space-pet/pet-play.png" alt="双塔竞速" />
+          </div>
+        </div>
+
+        <!-- 对手类型选择：双人联机 vs AI小比熊 -->
+        <div class="opp-type-row" id="oppTypeRow">
+          <span class="opp-type-label">🎮 对战方式：</span>
+          <button type="button" class="opp-chip active" id="oppPvpBtn" data-opp="pvp">👥 双人联机</button>
+          <button type="button" class="opp-chip" id="oppAiBtn" data-opp="ai">🐶 单人/AI小比熊</button>
+        </div>
+
+        <button type="button" class="stack-primary-btn screws" id="stackReadyBtn">
+          <span id="stackReadyBtnText">🧱 我准备好了 // READY →</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================
+       独立弹窗 2：胜负 / 合筑结算弹窗（#modal-stack-end）
+       =================================================================== -->
+  <div class="modal-backdrop" id="modal-stack-end">
+    <div class="modal-frame modal-frame-end">
+      <div class="modal-card screws">
+        <div class="modal-top-bar">
+          <span class="te-code-chip">[ TE-SETTLEMENT // STACK.06 ]</span>
+          <span class="end-emoji-badge" id="stackEndEmoji">🏆</span>
+        </div>
+
+        <h2 class="end-title" id="stackEndTitle">稳健获胜！高塔屹立不倒！</h2>
+        <div class="gold-winner-banner" id="stackEndReason">高塔成功稳固！</div>
+        <div class="coin-reward-pill" id="stackCoinPill">🦴 已为小比熊赚取 +25 骨头币！</div>
+
+        <div class="end-scores-list" id="stackEndScores"></div>
+
+        <div class="punishment-box" id="stackPunishmentBox" style="display:none;">
+          <div class="punish-head">
+            <span>🎲 甜蜜输家小彩蛋</span>
+            <button type="button" class="punish-reroll-btn" id="rerollPunishBtn">换一个</button>
+          </div>
+          <div class="punish-text" id="stackPunishmentText"></div>
+        </div>
+
+        <div class="end-actions-row">
+          <a href="/" class="hw-tag holo screws end-act-btn" id="stackEndHomeBtn">🏠 返回首页</a>
+          <button type="button" class="hw-tag silver screws end-act-btn" id="stackSwitchModeBtn">🔀 切换模式</button>
+          <button type="button" class="hw-tag blue screws end-act-btn end-act-wide" id="stackRestartBtn">🔄 再来一局 // PLAY AGAIN →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================
+       独立弹窗 3：快捷个人档案登记弹窗（#modal-stack-login）
+       =================================================================== -->
+  <div class="modal-backdrop" id="modal-stack-login">
+    <div class="modal-frame">
+      <div class="modal-card screws">
+        <div class="modal-top-bar">
+          <span class="te-code-chip">[ PILOT PROFILE // STACK.06 ]</span>
+        </div>
+        <h2 class="modal-heading">填写你的建筑师代号</h2>
+        <p class="modal-desc">选一个喜欢的小头像，方便同步纪录和小比熊奖励哦~</p>
+        <div class="avatar-grid" id="stackAvatarGrid">
+          <button type="button" class="avatar-opt active" data-avatar="🦌">🦌</button>
+          <button type="button" class="avatar-opt" data-avatar="🐱">🐱</button>
+          <button type="button" class="avatar-opt" data-avatar="🐶">🐶</button>
+          <button type="button" class="avatar-opt" data-avatar="🐰">🐰</button>
+          <button type="button" class="avatar-opt" data-avatar="🦊">🦊</button>
+          <button type="button" class="avatar-opt" data-avatar="🐻">🐻</button>
+        </div>
+        <input type="text" class="login-input" id="stackNameInput" placeholder="输入你的昵称（例如: 鹿）" maxlength="14" />
+        <button type="button" class="stack-primary-btn screws" id="stackConfirmLoginBtn">确定进入星际叠叠乐 →</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/vendor/matter.min.js"></script>
+  <script src="/js/stackCatalog.js"></script>
+  <script src="/js/stack.js"></script>
+</body>
+</html>

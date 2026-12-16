@@ -107,6 +107,7 @@ function initRoomNavigation() {
   const cardPet = document.getElementById('cardPet');
   const cardDdz = document.getElementById('cardDdz');
   const cardPool = document.getElementById('cardPool');
+  const cardStack = document.getElementById('cardStack');
   const cardCinema = document.getElementById('cardCinema');
   const openCustomRoomDock = document.getElementById('openCustomRoomDock');
 
@@ -115,6 +116,7 @@ function initRoomNavigation() {
   const quickPetBtn = document.getElementById('quickPetBtn');
   const quickDdzBtn = document.getElementById('quickDdzBtn');
   const quickPoolBtn = document.getElementById('quickPoolBtn');
+  const quickStackBtn = document.getElementById('quickStackBtn');
 
   const openCinemaBtn = document.getElementById('openCinemaBtn');
   const cinemaGuideBtn = document.getElementById('cinemaGuideBtn');
@@ -172,6 +174,14 @@ function initRoomNavigation() {
     quickPoolBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       goRoom('/pool.html');
+    });
+  }
+
+  if (cardStack) cardStack.addEventListener('click', () => goRoom('/stack.html'));
+  if (quickStackBtn) {
+    quickStackBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goRoom('/stack.html');
     });
   }
 
@@ -272,6 +282,7 @@ function initRoomNavigation() {
       if (activeGameTarget === 'pet') targetPage = '/pet.html';
       if (activeGameTarget === 'doudizhu') targetPage = '/doudizhu.html';
       if (activeGameTarget === 'pool') targetPage = '/pool.html';
+      if (activeGameTarget === 'stack') targetPage = '/stack.html';
       window.location.href = `${targetPage}?room=${encodeURIComponent(room)}`;
     });
 
